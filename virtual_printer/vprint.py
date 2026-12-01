@@ -490,6 +490,9 @@ def analyze(mesh, layers, cfg, out, name, info, extra=None):
             print("render failed", e)
     tot_design = sum(pl["design_mm2"] for pl in per_layer)
     tot_missing = sum(pl["missing_mm2"] for pl in per_layer)
+    wb = wobble_check(mesh)
+    if wb:
+        probs.append(wb)
     rep = {"part": name, "layers": len(layers), "print_time": info.get("time"), "filament_g": info.get("grams"),
            "missing_percent_of_skin": round(100 * tot_missing / max(tot_design, 1e-9), 3),
            "problems": probs}
@@ -498,6 +501,32 @@ def analyze(mesh, layers, cfg, out, name, info, extra=None):
     json.dump([{k: v for k, v in pl.items() if not k.startswith("_")} for pl in per_layer],
               open(os.path.join(out, "layers.json"), "w"))
     return rep
+
+
+def wobble_check(mesh):
+    """tall, skinny parts flex as the nozzle drags past near the top; silk then curls and the nozzle gathers a blob
+    (the phaser rifle's 200 mm coil: stopped at 98% by Bambu's nozzle-clump detection, Dec 2026). Geometry can't see
+    this, so judge it from height against the narrowest width of the bed footprint."""
+    from shapely.geometry import MultiPoint
+    lo, hi = mesh.bounds
+    H = hi[2] - lo[2]
+    try:
+        sec = mesh.section(plane_origin=[0, 0, lo[2] + 0.1], plane_normal=[0, 0, 1])
+        pts = sec.vertices[:, :2]
+        rect = MultiPoint([tuple(p) for p in pts]).minimum_rotated_rectangle
+        xy = np.array(rect.exterior.coords)
+        e = np.hypot(*np.diff(xy, axis=0).T)
+        W = float(min(e[e > 1e-6]))
+    except Exception:
+        return None
+    r = H / max(W, 1e-6)
+    if r < 3 or H < 40:
+        return None
+    sev = "high" if r >= 5 else "medium"
+    return {"kind": "wobble", "severity": sev, "z_mm": [round(H * 0.8, 1), round(H, 1)],
+            "ratio": round(r, 1),
+            "what": f"{H:.0f} mm tall on a {W:.0f} mm footprint ({r:.1f}x) - the top can flex and catch the nozzle "
+                    f"(blobs, nozzle clump stop). Add a brim; for silk slow the outer wall near the top"}
 
 
 def summary(rep):
@@ -518,6 +547,8 @@ def summary(rep):
             extra = f" {p['volume_mm3']} mm3"
         elif p["kind"] == "overhang":
             extra = f" {p['area_mm2']} mm2"
+        elif p["kind"] == "wobble":
+            loc = ""
         L.append(f"  [{p['severity']}] {p['kind']}{extra}{loc} - {p['what']}")
     return "\n".join(L)
 
