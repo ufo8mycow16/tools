@@ -12,6 +12,8 @@ Glen's printer: **Bambu Lab H2D**. Two slicers:
   if `bbs_slice` isn't built.
 
 ## Use
+    # QUICK time + grams only (~4 s a part, same real engine, no virtual print):
+    python3 vtime.py part.stl [more.stl ...] --bambu project_settings.config [--supports]
     # real engine (best):
     python3 vprint.py part.stl --bambu project_settings.config [--rotate rx,ry,rz] [--supports] [--buildplate-only] [--set key=value] --out dir
     # check Glen's own sliced plate (.gcode.3mf) against the STLs:
@@ -28,6 +30,7 @@ crashes `load_from_json`; `main.cpp` fills them in), centres the model on the be
 `stubs.cpp` stubs out the network code. Output path must be absolute. ~16 s for a 200 mm part.
 
 ## Files
+- `vtime.py` - quick estimate: slices with bbs_slice and reads Bambu's own time/weight from the G-code.
 - `vprint.py` - single part: slice, virtual print, problems, previews. `analyze()` is shared.
 - `vprint_plate.py` - Glen's real plates (.gcode.3mf): reads Bambu G-code, finds each object, lines the STL up with it (any angle), checks each.
 - `bambu_gcode.py` - Bambu G-code reader (features, arcs, object labels, .gcode.3mf contents).
