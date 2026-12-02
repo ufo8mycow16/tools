@@ -13,6 +13,11 @@ Glen (athrak) owns it; Claude maintains it. Keep this index up to date when addi
   `git clone --depth 1 --branch tools-wowmodelviewer --single-branch https://github.com/ufo8mycow16/tools /tmp/wmv`,
   `cat /tmp/wmv/*.part* > /tmp/wmv.tar.gz`, `sha256sum -c` against `SHA256SUMS` (named wowmodelviewer-1.1.tar.gz), `tar -xzf`.
   Includes a Blender FBX import addon (`blender_addon/`) and CASC listfile (`ThirdParty/casclib/listfile/`).
+- **Bambu Studio slicing engine (bbs_slice, prebuilt) + Glen's H2D settings**: orphan branch `tools-bbs` of this repo
+  (one 48 MB part). Print time/grams in seconds with `virtual_printer/vtime.py` - no 45-minute build:
+  `git clone --depth 1 --branch tools-bbs --single-branch https://github.com/ufo8mycow16/tools /tmp/bbs`,
+  `cat /tmp/bbs/*.part* > /tmp/bbs_slice_pkg.tar.xz`, `tar -xJf /tmp/bbs_slice_pkg.tar.xz -C /home/claude`,
+  `source /home/claude/bbs_slice_pkg/env.sh`, then `python3 virtual_printer/vtime.py part.stl --bambu $GLEN_SETTINGS`.
 - **VICE / xa source tarballs**: Glen supplies them (vice-3.10.tar.gz, xa-2.4.1.tar.gz); build with `vice_build/build_vice.sh`.
 
 ## Index
