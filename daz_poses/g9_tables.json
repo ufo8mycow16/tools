@@ -1,0 +1,1515 @@
+{
+ "g1": {
+  "hip": {
+   "to": "hip"
+  },
+  "pelvis": {
+   "to": "pelvis"
+  },
+  "lThigh": {
+   "to": "l_thigh",
+   "adj": {
+    "x": [
+     1.0,
+     -1.0
+    ]
+   }
+  },
+  "lShin": {
+   "to": "l_shin"
+  },
+  "lFoot": {
+   "to": "l_foot",
+   "adj": {
+    "x": [
+     1.0,
+     2.0
+    ]
+   }
+  },
+  "lToe": {
+   "to": "l_toes"
+  },
+  "lSmallToe4": {
+   "to": "l_pinkytoe1"
+  },
+  "lSmallToe3": {
+   "to": "l_ringtoe1"
+  },
+  "lSmallToe2": {
+   "to": "l_midtoe1"
+  },
+  "lSmallToe1": {
+   "to": "l_indextoe1"
+  },
+  "lBigToe": {
+   "to": "l_bigtoe1"
+  },
+  "rThigh": {
+   "to": "r_thigh",
+   "adj": {
+    "x": [
+     1.0,
+     -1.0
+    ]
+   }
+  },
+  "rShin": {
+   "to": "r_shin"
+  },
+  "rFoot": {
+   "to": "r_foot",
+   "adj": {
+    "x": [
+     1.0,
+     2.0
+    ]
+   }
+  },
+  "rToe": {
+   "to": "r_toes"
+  },
+  "rSmallToe4": {
+   "to": "r_pinkytoe1"
+  },
+  "rSmallToe3": {
+   "to": "r_ringtoe1"
+  },
+  "rSmallToe2": {
+   "to": "r_midtoe1"
+  },
+  "rSmallToe1": {
+   "to": "r_indextoe1"
+  },
+  "rBigToe": {
+   "to": "r_bigtoe1"
+  },
+  "abdomen": {
+   "to": "spine1"
+  },
+  "abdomen2": {
+   "to": "spine2"
+  },
+  "chest": {
+   "to": "spine3"
+  },
+  "lCollar": {
+   "to": "l_shoulder",
+   "adj": {
+    "z": [
+     1.0,
+     1.0
+    ]
+   }
+  },
+  "lShldr": {
+   "to": "l_upperarm",
+   "adj": {
+    "z": [
+     1.0,
+     45.0
+    ]
+   }
+  },
+  "lForeArm": {
+   "to": "l_forearm",
+   "adj": {
+    "y": [
+     1.0,
+     -10.0
+    ],
+    "x": [
+     1.0,
+     -5.0
+    ]
+   }
+  },
+  "lHand": {
+   "to": "l_hand",
+   "adj": {
+    "y": [
+     1.0,
+     -16.0
+    ],
+    "z": [
+     1.0,
+     2.75
+    ]
+   }
+  },
+  "lThumb1": {
+   "to": "l_thumb1"
+  },
+  "lThumb2": {
+   "to": "l_thumb2",
+   "adj": {
+    "y": [
+     1.0,
+     9.7
+    ]
+   }
+  },
+  "lThumb3": {
+   "to": "l_thumb3",
+   "adj": {
+    "y": [
+     1.0,
+     24.2
+    ]
+   }
+  },
+  "lIndex1": {
+   "to": "l_index1",
+   "adj": {
+    "z": [
+     1.0,
+     -9.7
+    ]
+   }
+  },
+  "lIndex2": {
+   "to": "l_index2",
+   "adj": {
+    "z": [
+     1.0,
+     -20.15
+    ]
+   }
+  },
+  "lIndex3": {
+   "to": "l_index3",
+   "adj": {
+    "z": [
+     1.0,
+     -18.3
+    ]
+   }
+  },
+  "lMid1": {
+   "to": "l_mid1",
+   "adj": {
+    "z": [
+     1.0,
+     -9.7
+    ]
+   }
+  },
+  "lMid2": {
+   "to": "l_mid2",
+   "adj": {
+    "z": [
+     1.0,
+     -20.15
+    ]
+   }
+  },
+  "lMid3": {
+   "to": "l_mid3",
+   "adj": {
+    "z": [
+     1.0,
+     -18.3
+    ]
+   }
+  },
+  "lRing1": {
+   "to": "l_ring1",
+   "adj": {
+    "z": [
+     1.0,
+     -9.7
+    ]
+   }
+  },
+  "lRing2": {
+   "to": "l_ring2",
+   "adj": {
+    "z": [
+     1.0,
+     -20.15
+    ]
+   }
+  },
+  "lRing3": {
+   "to": "l_ring3",
+   "adj": {
+    "z": [
+     1.0,
+     -18.3
+    ]
+   }
+  },
+  "lPinky1": {
+   "to": "l_pinky1",
+   "adj": {
+    "z": [
+     1.0,
+     -9.7
+    ]
+   }
+  },
+  "lPinky2": {
+   "to": "l_pinky2",
+   "adj": {
+    "z": [
+     1.0,
+     -20.15
+    ]
+   }
+  },
+  "lPinky3": {
+   "to": "l_pinky3",
+   "adj": {
+    "z": [
+     1.0,
+     -18.3
+    ]
+   }
+  },
+  "rCollar": {
+   "to": "r_shoulder",
+   "adj": {
+    "z": [
+     1.0,
+     -1.0
+    ]
+   }
+  },
+  "rShldr": {
+   "to": "r_upperarm",
+   "adj": {
+    "z": [
+     1.0,
+     -45.0
+    ]
+   }
+  },
+  "rForeArm": {
+   "to": "r_forearm",
+   "adj": {
+    "y": [
+     1.0,
+     10.0
+    ],
+    "x": [
+     1.0,
+     -5.0
+    ]
+   }
+  },
+  "rHand": {
+   "to": "r_hand",
+   "adj": {
+    "y": [
+     1.0,
+     16.0
+    ],
+    "z": [
+     1.0,
+     -2.75
+    ]
+   }
+  },
+  "rThumb1": {
+   "to": "r_thumb1"
+  },
+  "rThumb2": {
+   "to": "r_thumb2",
+   "adj": {
+    "y": [
+     1.0,
+     -9.7
+    ]
+   }
+  },
+  "rThumb3": {
+   "to": "r_thumb3",
+   "adj": {
+    "y": [
+     1.0,
+     -24.2
+    ]
+   }
+  },
+  "rIndex1": {
+   "to": "r_index1",
+   "adj": {
+    "z": [
+     1.0,
+     9.7
+    ]
+   }
+  },
+  "rIndex2": {
+   "to": "r_index2",
+   "adj": {
+    "z": [
+     1.0,
+     20.15
+    ]
+   }
+  },
+  "rIndex3": {
+   "to": "r_index3",
+   "adj": {
+    "z": [
+     1.0,
+     18.3
+    ]
+   }
+  },
+  "rMid1": {
+   "to": "r_mid1",
+   "adj": {
+    "z": [
+     1.0,
+     9.7
+    ]
+   }
+  },
+  "rMid2": {
+   "to": "r_mid2",
+   "adj": {
+    "z": [
+     1.0,
+     20.15
+    ]
+   }
+  },
+  "rMid3": {
+   "to": "r_mid3",
+   "adj": {
+    "z": [
+     1.0,
+     18.3
+    ]
+   }
+  },
+  "rRing1": {
+   "to": "r_ring1",
+   "adj": {
+    "z": [
+     1.0,
+     9.7
+    ]
+   }
+  },
+  "rRing2": {
+   "to": "r_ring2",
+   "adj": {
+    "z": [
+     1.0,
+     20.15
+    ]
+   }
+  },
+  "rRing3": {
+   "to": "r_ring3",
+   "adj": {
+    "z": [
+     1.0,
+     18.3
+    ]
+   }
+  },
+  "rPinky1": {
+   "to": "r_pinky1",
+   "adj": {
+    "z": [
+     1.0,
+     9.7
+    ]
+   }
+  },
+  "rPinky2": {
+   "to": "r_pinky2",
+   "adj": {
+    "z": [
+     1.0,
+     20.15
+    ]
+   }
+  },
+  "rPinky3": {
+   "to": "r_pinky3",
+   "adj": {
+    "z": [
+     1.0,
+     18.3
+    ]
+   }
+  },
+  "lPectoral": {
+   "to": "l_pectoral"
+  },
+  "rPectoral": {
+   "to": "r_pectoral"
+  },
+  "neck": {
+   "to": "neck1"
+  },
+  "head": {
+   "to": "head"
+  },
+  "lEye": {
+   "to": "l_eye",
+   "adj": {
+    "x": [
+     -1.0,
+     0.0
+    ],
+    "y": [
+     -1.0,
+     0.0
+    ],
+    "z": [
+     -1.0,
+     0.0
+    ]
+   }
+  },
+  "rEye": {
+   "to": "r_eye",
+   "adj": {
+    "x": [
+     -1.0,
+     0.0
+    ],
+    "y": [
+     -1.0,
+     0.0
+    ],
+    "z": [
+     -1.0,
+     0.0
+    ]
+   }
+  },
+  "root": {
+   "to": "Genesis9"
+  }
+ },
+ "g2": {
+  "hip": {
+   "to": "hip"
+  },
+  "pelvis": {
+   "to": "pelvis"
+  },
+  "lThigh": {
+   "to": "l_thigh"
+  },
+  "lShin": {
+   "to": "l_shin"
+  },
+  "lFoot": {
+   "to": "l_foot"
+  },
+  "lToe": {
+   "to": "l_toes"
+  },
+  "lSmallToe4": {
+   "to": "l_pinkytoe1"
+  },
+  "lSmallToe3": {
+   "to": "l_ringtoe1"
+  },
+  "lSmallToe2": {
+   "to": "l_midtoe1"
+  },
+  "lSmallToe1": {
+   "to": "l_indextoe1"
+  },
+  "lBigToe": {
+   "to": "l_bigtoe1"
+  },
+  "rThigh": {
+   "to": "r_thigh"
+  },
+  "rShin": {
+   "to": "r_shin"
+  },
+  "rFoot": {
+   "to": "r_foot"
+  },
+  "rToe": {
+   "to": "r_toes"
+  },
+  "rSmallToe4": {
+   "to": "r_pinkytoe1"
+  },
+  "rSmallToe3": {
+   "to": "r_ringtoe1"
+  },
+  "rSmallToe2": {
+   "to": "r_midtoe1"
+  },
+  "rSmallToe1": {
+   "to": "r_indextoe1"
+  },
+  "rBigToe": {
+   "to": "r_bigtoe1"
+  },
+  "abdomen": {
+   "to": "spine1"
+  },
+  "abdomen2": {
+   "to": "spine2"
+  },
+  "chest": {
+   "to": "spine3"
+  },
+  "lCollar": {
+   "to": "l_shoulder",
+   "adj": {
+    "z": [
+     1.0,
+     1.0
+    ]
+   }
+  },
+  "lShldr": {
+   "to": "l_upperarm",
+   "adj": {
+    "z": [
+     1.0,
+     45.0
+    ]
+   }
+  },
+  "lForeArm": {
+   "to": "l_forearm",
+   "adj": {
+    "y": [
+     1.0,
+     -10.0
+    ],
+    "x": [
+     1.0,
+     -5.0
+    ]
+   }
+  },
+  "lHand": {
+   "to": "l_hand",
+   "adj": {
+    "y": [
+     1.0,
+     -16.0
+    ],
+    "z": [
+     1.0,
+     2.75
+    ]
+   }
+  },
+  "lThumb1": {
+   "to": "l_thumb1"
+  },
+  "lThumb2": {
+   "to": "l_thumb2"
+  },
+  "lThumb3": {
+   "to": "l_thumb3"
+  },
+  "lIndex1": {
+   "to": "l_index1"
+  },
+  "lIndex2": {
+   "to": "l_index2"
+  },
+  "lIndex3": {
+   "to": "l_index3"
+  },
+  "lMid1": {
+   "to": "l_mid1"
+  },
+  "lMid2": {
+   "to": "l_mid2"
+  },
+  "lMid3": {
+   "to": "l_mid3"
+  },
+  "lRing1": {
+   "to": "l_ring1"
+  },
+  "lRing2": {
+   "to": "l_ring2"
+  },
+  "lRing3": {
+   "to": "l_ring3"
+  },
+  "lPinky1": {
+   "to": "l_pinky1"
+  },
+  "lPinky2": {
+   "to": "l_pinky2"
+  },
+  "lPinky3": {
+   "to": "l_pinky3"
+  },
+  "rCollar": {
+   "to": "r_shoulder",
+   "adj": {
+    "z": [
+     1.0,
+     -1.0
+    ]
+   }
+  },
+  "rShldr": {
+   "to": "r_upperarm",
+   "adj": {
+    "z": [
+     1.0,
+     -45.0
+    ]
+   }
+  },
+  "rForeArm": {
+   "to": "r_forearm",
+   "adj": {
+    "y": [
+     1.0,
+     10.0
+    ],
+    "x": [
+     1.0,
+     -5.0
+    ]
+   }
+  },
+  "rHand": {
+   "to": "r_hand",
+   "adj": {
+    "y": [
+     1.0,
+     16.0
+    ],
+    "z": [
+     1.0,
+     -2.75
+    ]
+   }
+  },
+  "rThumb1": {
+   "to": "r_thumb1"
+  },
+  "rThumb2": {
+   "to": "r_thumb2"
+  },
+  "rThumb3": {
+   "to": "r_thumb3"
+  },
+  "rIndex1": {
+   "to": "r_index1"
+  },
+  "rIndex2": {
+   "to": "r_index2"
+  },
+  "rIndex3": {
+   "to": "r_index3"
+  },
+  "rMid1": {
+   "to": "r_mid1"
+  },
+  "rMid2": {
+   "to": "r_mid2"
+  },
+  "rMid3": {
+   "to": "r_mid3"
+  },
+  "rRing1": {
+   "to": "r_ring1"
+  },
+  "rRing2": {
+   "to": "r_ring2"
+  },
+  "rRing3": {
+   "to": "r_ring3"
+  },
+  "rPinky1": {
+   "to": "r_pinky1"
+  },
+  "rPinky2": {
+   "to": "r_pinky2"
+  },
+  "rPinky3": {
+   "to": "r_pinky3"
+  },
+  "lPectoral": {
+   "to": "l_pectoral"
+  },
+  "rPectoral": {
+   "to": "r_pectoral"
+  },
+  "neck": {
+   "to": "neck1"
+  },
+  "head": {
+   "to": "head"
+  },
+  "lEye": {
+   "to": "l_eye",
+   "adj": {
+    "x": [
+     -1.0,
+     0.0
+    ],
+    "y": [
+     -1.0,
+     0.0
+    ],
+    "z": [
+     -1.0,
+     0.0
+    ]
+   }
+  },
+  "rEye": {
+   "to": "r_eye",
+   "adj": {
+    "x": [
+     -1.0,
+     0.0
+    ],
+    "y": [
+     -1.0,
+     0.0
+    ],
+    "z": [
+     -1.0,
+     0.0
+    ]
+   }
+  },
+  "root": {
+   "to": "Genesis9"
+  }
+ },
+ "g3": {
+  "hip": {
+   "to": "hip"
+  },
+  "pelvis": {
+   "to": "pelvis"
+  },
+  "lThighBend": {
+   "to": "l_thigh",
+   "black": [
+    "y"
+   ]
+  },
+  "lThighTwist": {
+   "to": "l_thigh",
+   "adj": {
+    "y": [
+     1.0,
+     3.0
+    ]
+   },
+   "white": [
+    "y"
+   ]
+  },
+  "lShin": {
+   "to": "l_shin"
+  },
+  "lFoot": {
+   "to": "l_foot",
+   "adj": {
+    "z": [
+     1.0,
+     -3.0
+    ]
+   }
+  },
+  "lMetatarsals": {
+   "to": "l_metatarsal"
+  },
+  "lToe": {
+   "to": "l_toes"
+  },
+  "lSmallToe4": {
+   "to": "l_pinkytoe1"
+  },
+  "lSmallToe4_2": {
+   "to": "l_pinkytoe2"
+  },
+  "lSmallToe3": {
+   "to": "l_ringtoe1"
+  },
+  "lSmallToe3_2": {
+   "to": "l_ringtoe2"
+  },
+  "lSmallToe2": {
+   "to": "l_midtoe1"
+  },
+  "lSmallToe2_2": {
+   "to": "l_midtoe2"
+  },
+  "lSmallToe1": {
+   "to": "l_indextoe1"
+  },
+  "lSmallToe1_2": {
+   "to": "l_indextoe2"
+  },
+  "lBigToe": {
+   "to": "l_bigtoe1"
+  },
+  "lBigToe_2": {
+   "to": "l_bigtoe2"
+  },
+  "rThighBend": {
+   "to": "r_thigh",
+   "black": [
+    "y"
+   ]
+  },
+  "rThighTwist": {
+   "to": "r_thigh",
+   "adj": {
+    "y": [
+     1.0,
+     -3.0
+    ]
+   },
+   "white": [
+    "y"
+   ]
+  },
+  "rShin": {
+   "to": "r_shin"
+  },
+  "rFoot": {
+   "to": "r_foot",
+   "adj": {
+    "z": [
+     1.0,
+     3.0
+    ]
+   }
+  },
+  "rMetatarsals": {
+   "to": "r_metatarsal"
+  },
+  "rToe": {
+   "to": "r_toes"
+  },
+  "rSmallToe4": {
+   "to": "r_pinkytoe1"
+  },
+  "rSmallToe4_2": {
+   "to": "r_pinkytoe2"
+  },
+  "rSmallToe3": {
+   "to": "r_ringtoe1"
+  },
+  "rSmallToe3_2": {
+   "to": "r_ringtoe2"
+  },
+  "rSmallToe2": {
+   "to": "r_midtoe1"
+  },
+  "rSmallToe2_2": {
+   "to": "r_midtoe2"
+  },
+  "rSmallToe1": {
+   "to": "r_indextoe1"
+  },
+  "rSmallToe1_2": {
+   "to": "r_indextoe2"
+  },
+  "rBigToe": {
+   "to": "r_bigtoe1"
+  },
+  "rBigToe_2": {
+   "to": "r_bigtoe2"
+  },
+  "abdomenLower": {
+   "to": "spine1"
+  },
+  "abdomenUpper": {
+   "to": "spine2"
+  },
+  "chestLower": {
+   "to": "spine3"
+  },
+  "chestUpper": {
+   "to": "spine4"
+  },
+  "lCollar": {
+   "to": "l_shoulder",
+   "adj": {
+    "z": [
+     1.0,
+     1.0
+    ]
+   }
+  },
+  "lShldrBend": {
+   "to": "l_upperarm",
+   "adj": {
+    "z": [
+     1.0,
+     45.0
+    ]
+   },
+   "black": [
+    "x"
+   ]
+  },
+  "lShldrTwist": {
+   "to": "l_upperarm",
+   "white": [
+    "x"
+   ]
+  },
+  "lForearmBend": {
+   "to": "l_forearm",
+   "black": [
+    "x"
+   ]
+  },
+  "lForearmTwist": {
+   "to": "l_forearm",
+   "white": [
+    "x"
+   ]
+  },
+  "lHand": {
+   "to": "l_hand"
+  },
+  "lThumb1": {
+   "to": "l_thumb1"
+  },
+  "lThumb2": {
+   "to": "l_thumb2"
+  },
+  "lThumb3": {
+   "to": "l_thumb3"
+  },
+  "lCarpal1": {
+   "to": "l_indexmetacarpal"
+  },
+  "lIndex1": {
+   "to": "l_index1"
+  },
+  "lIndex2": {
+   "to": "l_index2"
+  },
+  "lIndex3": {
+   "to": "l_index3"
+  },
+  "lCarpal2": {
+   "to": "l_midmetacarpal"
+  },
+  "lMid1": {
+   "to": "l_mid1"
+  },
+  "lMid2": {
+   "to": "l_mid2"
+  },
+  "lMid3": {
+   "to": "l_mid3"
+  },
+  "lCarpal3": {
+   "to": "l_ringmetacarpal"
+  },
+  "lRing1": {
+   "to": "l_ring1"
+  },
+  "lRing2": {
+   "to": "l_ring2"
+  },
+  "lRing3": {
+   "to": "l_ring3"
+  },
+  "lCarpal4": {
+   "to": "l_pinkymetacarpal"
+  },
+  "lPinky1": {
+   "to": "l_pinky1"
+  },
+  "lPinky2": {
+   "to": "l_pinky2"
+  },
+  "lPinky3": {
+   "to": "l_pinky3"
+  },
+  "rCollar": {
+   "to": "r_shoulder",
+   "adj": {
+    "z": [
+     1.0,
+     -1.0
+    ]
+   }
+  },
+  "rShldrBend": {
+   "to": "r_upperarm",
+   "adj": {
+    "z": [
+     1.0,
+     -45.0
+    ]
+   },
+   "black": [
+    "x"
+   ]
+  },
+  "rShldrTwist": {
+   "to": "r_upperarm",
+   "white": [
+    "x"
+   ]
+  },
+  "rForearmBend": {
+   "to": "r_forearm",
+   "black": [
+    "x"
+   ]
+  },
+  "rForearmTwist": {
+   "to": "r_forearm",
+   "white": [
+    "x"
+   ]
+  },
+  "rHand": {
+   "to": "r_hand"
+  },
+  "rThumb1": {
+   "to": "r_thumb1"
+  },
+  "rThumb2": {
+   "to": "r_thumb2"
+  },
+  "rThumb3": {
+   "to": "r_thumb3"
+  },
+  "rCarpal1": {
+   "to": "r_indexmetacarpal"
+  },
+  "rIndex1": {
+   "to": "r_index1"
+  },
+  "rIndex2": {
+   "to": "r_index2"
+  },
+  "rIndex3": {
+   "to": "r_index3"
+  },
+  "rCarpal2": {
+   "to": "r_midmetacarpal"
+  },
+  "rMid1": {
+   "to": "r_mid1"
+  },
+  "rMid2": {
+   "to": "r_mid2"
+  },
+  "rMid3": {
+   "to": "r_mid3"
+  },
+  "rCarpal3": {
+   "to": "r_ringmetacarpal"
+  },
+  "rRing1": {
+   "to": "r_ring1"
+  },
+  "rRing2": {
+   "to": "r_ring2"
+  },
+  "rRing3": {
+   "to": "r_ring3"
+  },
+  "rCarpal4": {
+   "to": "r_pinkymetacarpal"
+  },
+  "rPinky1": {
+   "to": "r_pinky1"
+  },
+  "rPinky2": {
+   "to": "r_pinky2"
+  },
+  "rPinky3": {
+   "to": "r_pinky3"
+  },
+  "lPectoral": {
+   "to": "l_pectoral"
+  },
+  "rPectoral": {
+   "to": "r_pectoral"
+  },
+  "neckLower": {
+   "to": "neck1"
+  },
+  "neckUpper": {
+   "to": "neck2"
+  },
+  "head": {
+   "to": "head"
+  },
+  "lEye": {
+   "to": "l_eye"
+  },
+  "rEye": {
+   "to": "r_eye"
+  },
+  "root": {
+   "to": "Genesis9"
+  }
+ },
+ "g8": {
+  "hip": {
+   "to": "hip"
+  },
+  "pelvis": {
+   "to": "pelvis"
+  },
+  "lThighBend": {
+   "to": "l_thigh",
+   "adj": {
+    "z": [
+     1.0,
+     6.57
+    ]
+   },
+   "black": [
+    "y"
+   ]
+  },
+  "lThighTwist": {
+   "to": "l_thigh",
+   "white": [
+    "y"
+   ]
+  },
+  "lShin": {
+   "to": "l_shin"
+  },
+  "lFoot": {
+   "to": "l_foot",
+   "adj": {
+    "z": [
+     1.0,
+     -3.0
+    ]
+   }
+  },
+  "lMetatarsals": {
+   "to": "l_metatarsal"
+  },
+  "lToe": {
+   "to": "l_toes"
+  },
+  "lSmallToe4": {
+   "to": "l_pinkytoe1"
+  },
+  "lSmallToe4_2": {
+   "to": "l_pinkytoe2"
+  },
+  "lSmallToe3": {
+   "to": "l_ringtoe1"
+  },
+  "lSmallToe3_2": {
+   "to": "l_ringtoe2"
+  },
+  "lSmallToe2": {
+   "to": "l_midtoe1"
+  },
+  "lSmallToe2_2": {
+   "to": "l_midtoe2"
+  },
+  "lSmallToe1": {
+   "to": "l_indextoe1"
+  },
+  "lSmallToe1_2": {
+   "to": "l_indextoe2"
+  },
+  "lBigToe": {
+   "to": "l_bigtoe1"
+  },
+  "lBigToe_2": {
+   "to": "l_bigtoe2"
+  },
+  "rThighBend": {
+   "to": "r_thigh",
+   "adj": {
+    "z": [
+     1.0,
+     -6.57
+    ]
+   },
+   "black": [
+    "y"
+   ]
+  },
+  "rThighTwist": {
+   "to": "r_thigh",
+   "white": [
+    "y"
+   ]
+  },
+  "rShin": {
+   "to": "r_shin"
+  },
+  "rFoot": {
+   "to": "r_foot",
+   "adj": {
+    "z": [
+     1.0,
+     3.0
+    ]
+   }
+  },
+  "rMetatarsals": {
+   "to": "r_metatarsal"
+  },
+  "rToe": {
+   "to": "r_toes"
+  },
+  "rSmallToe4": {
+   "to": "r_pinkytoe1"
+  },
+  "rSmallToe4_2": {
+   "to": "r_pinkytoe2"
+  },
+  "rSmallToe3": {
+   "to": "r_ringtoe1"
+  },
+  "rSmallToe3_2": {
+   "to": "r_ringtoe2"
+  },
+  "rSmallToe2": {
+   "to": "r_midtoe1"
+  },
+  "rSmallToe2_2": {
+   "to": "r_midtoe2"
+  },
+  "rSmallToe1": {
+   "to": "r_indextoe1"
+  },
+  "rSmallToe1_2": {
+   "to": "r_indextoe2"
+  },
+  "rBigToe": {
+   "to": "r_bigtoe1"
+  },
+  "rBigToe_2": {
+   "to": "r_bigtoe2"
+  },
+  "abdomenLower": {
+   "to": "spine1"
+  },
+  "abdomenUpper": {
+   "to": "spine2"
+  },
+  "chestLower": {
+   "to": "spine3"
+  },
+  "chestUpper": {
+   "to": "spine4"
+  },
+  "lCollar": {
+   "to": "l_shoulder"
+  },
+  "lShldrBend": {
+   "to": "l_upperarm",
+   "black": [
+    "x"
+   ]
+  },
+  "lShldrTwist": {
+   "to": "l_upperarm",
+   "white": [
+    "x"
+   ]
+  },
+  "lForearmBend": {
+   "to": "l_forearm",
+   "black": [
+    "x"
+   ]
+  },
+  "lForearmTwist": {
+   "to": "l_forearm",
+   "white": [
+    "x"
+   ]
+  },
+  "lHand": {
+   "to": "l_hand"
+  },
+  "lThumb1": {
+   "to": "l_thumb1"
+  },
+  "lThumb2": {
+   "to": "l_thumb2"
+  },
+  "lThumb3": {
+   "to": "l_thumb3"
+  },
+  "lCarpal1": {
+   "to": "l_indexmetacarpal"
+  },
+  "lIndex1": {
+   "to": "l_index1"
+  },
+  "lIndex2": {
+   "to": "l_index2"
+  },
+  "lIndex3": {
+   "to": "l_index3"
+  },
+  "lCarpal2": {
+   "to": "l_midmetacarpal"
+  },
+  "lMid1": {
+   "to": "l_mid1"
+  },
+  "lMid2": {
+   "to": "l_mid2"
+  },
+  "lMid3": {
+   "to": "l_mid3"
+  },
+  "lCarpal3": {
+   "to": "l_ringmetacarpal"
+  },
+  "lRing1": {
+   "to": "l_ring1"
+  },
+  "lRing2": {
+   "to": "l_ring2"
+  },
+  "lRing3": {
+   "to": "l_ring3"
+  },
+  "lCarpal4": {
+   "to": "l_pinkymetacarpal"
+  },
+  "lPinky1": {
+   "to": "l_pinky1"
+  },
+  "lPinky2": {
+   "to": "l_pinky2"
+  },
+  "lPinky3": {
+   "to": "l_pinky3"
+  },
+  "rCollar": {
+   "to": "r_shoulder"
+  },
+  "rShldrBend": {
+   "to": "r_upperarm",
+   "black": [
+    "x"
+   ]
+  },
+  "rShldrTwist": {
+   "to": "r_upperarm",
+   "white": [
+    "x"
+   ]
+  },
+  "rForearmBend": {
+   "to": "r_forearm",
+   "black": [
+    "x"
+   ]
+  },
+  "rForearmTwist": {
+   "to": "r_forearm",
+   "white": [
+    "x"
+   ]
+  },
+  "rHand": {
+   "to": "r_hand"
+  },
+  "rThumb1": {
+   "to": "r_thumb1"
+  },
+  "rThumb2": {
+   "to": "r_thumb2"
+  },
+  "rThumb3": {
+   "to": "r_thumb3"
+  },
+  "rCarpal1": {
+   "to": "r_indexmetacarpal"
+  },
+  "rIndex1": {
+   "to": "r_index1"
+  },
+  "rIndex2": {
+   "to": "r_index2"
+  },
+  "rIndex3": {
+   "to": "r_index3"
+  },
+  "rCarpal2": {
+   "to": "r_midmetacarpal"
+  },
+  "rMid1": {
+   "to": "r_mid1"
+  },
+  "rMid2": {
+   "to": "r_mid2"
+  },
+  "rMid3": {
+   "to": "r_mid3"
+  },
+  "rCarpal3": {
+   "to": "r_ringmetacarpal"
+  },
+  "rRing1": {
+   "to": "r_ring1"
+  },
+  "rRing2": {
+   "to": "r_ring2"
+  },
+  "rRing3": {
+   "to": "r_ring3"
+  },
+  "rCarpal4": {
+   "to": "r_pinkymetacarpal"
+  },
+  "rPinky1": {
+   "to": "r_pinky1"
+  },
+  "rPinky2": {
+   "to": "r_pinky2"
+  },
+  "rPinky3": {
+   "to": "r_pinky3"
+  },
+  "lPectoral": {
+   "to": "l_pectoral"
+  },
+  "rPectoral": {
+   "to": "r_pectoral"
+  },
+  "neckLower": {
+   "to": "neck1"
+  },
+  "neckUpper": {
+   "to": "neck2"
+  },
+  "head": {
+   "to": "head"
+  },
+  "lEye": {
+   "to": "l_eye"
+  },
+  "rEye": {
+   "to": "r_eye"
+  },
+  "root": {
+   "to": "Genesis9"
+  }
+ },
+ "_source": "n_alexandru, G9 Pose Converter for Daz Studio (2022), https://github.com/nalexandru/Daz-Scripts - BSD-style licence (keep this notice; free redistribution only). Tables read by extract_tables.py."
+}
