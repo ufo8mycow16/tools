@@ -26,6 +26,8 @@ Genesis 8 feet where the Genesis 9 ones were.
 
   python3 daz_pose_convert.py IN [OUT] [--from g1|g2|g3|g8|g9] [--to g8|g9]
     IN = one .duf, or a folder (every .duf under it, folders kept); OUT defaults to IN's name + "_g8" / "_g9".
+    --no-hip-move leaves out the hip's position (keeps its turn) - for poses made to sit on something (a horse, a
+    chair) whose numbers place the figure against that prop when the game seats the figure itself.
     --from is worked out from the file (bone names + any "Genesis N" in it); give it when a file can't tell
     (Genesis 3 and 8 use the same bone names, as do Genesis 1 and 2).
 """
@@ -189,7 +191,7 @@ def detect(doc, text):
     return None
 
 
-def convert_doc(doc, src, dst):
+def convert_doc(doc, src, dst, keep_hip_move=True):
     anims = doc.get("scene", {}).get("animations", [])
     out, dropped = [], {"scale": 0, "dial": 0, "no partner": 0, "prop": 0, "second figure": 0, "figure root": 0}
     keyed = set()
@@ -217,6 +219,9 @@ def convert_doc(doc, src, dst):
             keyed.add((tb, p.axis))
             out.append(dict(an, url=p.url(tb), keys=keys))
         elif p.prop == "translation":
+            if not keep_hip_move:
+                dropped["hip move"] = dropped.get("hip move", 0) + 1
+                continue
             if p.kind == "subset" and p.bone != "hip":
                 continue                   # subsets store every bone's (zero) position - only the hip's matters
             tb = rename_bone(src, dst, p.bone)
@@ -248,13 +253,13 @@ def convert_doc(doc, src, dst):
     return doc, dropped, added, len(bones_keyed)
 
 
-def convert_file(src_path, dst_path, gen, dst):
+def convert_file(src_path, dst_path, gen, dst, keep_hip_move=True):
     doc, text = load(src_path)
     g = gen or detect(doc, text + " " + os.path.basename(src_path))
     if g is None:
         print("SKIPPED (can't tell the generation - give --from):", src_path)
         return False
-    new, dropped, added, n = convert_doc(doc, g, dst)
+    new, dropped, added, n = convert_doc(doc, g, dst, keep_hip_move)
     os.makedirs(os.path.dirname(os.path.abspath(dst_path)), exist_ok=True)
     with open(dst_path, "w") as f:
         json.dump(new, f, indent=1)
@@ -270,6 +275,7 @@ def main():
     opts = dict(zip(sys.argv[1::1], sys.argv[2::1]))
     gen = opts.get("--from")
     dst = opts.get("--to", "g8")
+    keep = "--no-hip-move" not in sys.argv
     if gen and gen not in GENS:
         raise SystemExit("--from must be one of " + ", ".join(GENS))
     args = [a for a in args if a not in (gen, dst)]
@@ -282,12 +288,12 @@ def main():
                 if fn.lower().endswith(".duf"):
                     rel = os.path.relpath(os.path.join(root, fn), src)
                     n += 1
-                    ok += convert_file(os.path.join(root, fn), os.path.join(out, rel), gen, dst)
+                    ok += convert_file(os.path.join(root, fn), os.path.join(out, rel), gen, dst, keep)
         print("%d of %d presets converted into %s" % (ok, n, out))
     else:
         if out.endswith("_" + dst):
             out = os.path.splitext(src)[0] + "_" + dst + ".duf"
-        convert_file(src, out, gen, dst)
+        convert_file(src, out, gen, dst, keep)
 
 
 if __name__ == "__main__":

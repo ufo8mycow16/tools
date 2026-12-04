@@ -10,6 +10,8 @@ clips go onto the Mixamo skeleton, so they play on Genesis 8 AND Genesis 9 peopl
 - `IN` = one .duf or a whole folder (every .duf under it, folders kept). `OUT` defaults to `IN_g8`.
 - `--from` is read from the file (bone names + "Genesis 8" / "G8M" / "G3F" in the file or its name). Genesis 3 and 8
   share bone names, as do 1 and 2 - if a file doesn't say which, it's skipped with a note; give `--from`.
+- `--no-hip-move` leaves out the hip's position (keeps its turn) - for riding/sitting poses whose numbers place the
+  figure against a prop, when the game seats the figure itself (the Black Knight).
 - `--to g9` goes the other way (Genesis 8 poses onto Genesis 9 names).
 - **Scene-subset presets** (figure + props in one file, bones written as `lShin:/data/.../Genesis8Male.dsf#lShin?...`)
   come out in the plain form the games' pose reader understands - so `--from g8 --to g8` just cleans one up. Props and
