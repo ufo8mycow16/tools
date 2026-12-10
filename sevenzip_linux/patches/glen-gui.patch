@@ -1,0 +1,1008 @@
+--- a/makefile.machine	2016-07-14 19:29:31.000000000 +1000
++++ b/makefile.machine	2026-12-11 00:54:27.172003343 +1100
+@@ -1,23 +1,28 @@
+-#
+-# makefile for Linux (x86, PPC, alpha ...)
+-#
+ 
+-OPTFLAGS=-O -s
+ 
+-ALLFLAGS=${OPTFLAGS} -pipe \
++# OPTFLAGS=-Ofast -flto -march=native -funroll-loops -s
++OPTFLAGS=-O2 -s
++
++# use "-m32" to have a 32bits executable
++ALLFLAGS=-m64 ${OPTFLAGS} -pipe \
+     	-D_FILE_OFFSET_BITS=64 -D_LARGEFILE_SOURCE \
+ 	-DNDEBUG -D_REENTRANT -DENV_UNIX \
+ 	-D_7ZIP_LARGE_PAGES \
++	-D_7ZIP_ASM \
+ 	$(LOCAL_FLAGS)
+ 
+-CXX=g++
++CXX=g++ -std=gnu++14 -Wno-narrowing
+ CC=gcc
+ CC_SHARED=-fPIC
+ LINK_SHARED=-fPIC -shared
++ASM=yasm -f elf -m amd64 -Dx64
++
++PRE_COMPILED_HEADER=StdAfx.h.gch
+ 
+ LOCAL_LIBS=-lpthread
+ LOCAL_LIBS_DLL=$(LOCAL_LIBS) -ldl
+ 
+-OBJ_CRC32=$(OBJ_CRC32_C)
+-OBJ_AES=
++CPU=x64
++OBJ_CRC32=$(OBJ_CRC32_x86_64)
++OBJ_AES=AesOpt.o
+ 
+--- a/CPP/Windows/FileDir.cpp	2015-11-10 02:51:42.000000000 +1100
++++ b/CPP/Windows/FileDir.cpp	2026-12-11 00:45:21.546759153 +1100
+@@ -338,6 +338,21 @@
+     char * ret = fgets(buf,sizeof(buf)-1,file);
+     fclose(file);
+     if (ret) {
++      /* Glen's build (Dec 2026): never let an archive plant a link that points outside the folder it is
++         extracted into - an absolute target or any ".." step is refused and the entry stays a small
++         text file holding the target. Stops the "symlink then write through it" trick. */
++      {
++        size_t n = strlen(buf);
++        while (n && (buf[n-1] == '\n' || buf[n-1] == '\r')) buf[--n] = 0;
++        bool bad = (buf[0] == '/');
++        const char *q = buf;
++        while (!bad && *q) {
++          if (q[0] == '.' && q[1] == '.' && (q[2] == '/' || q[2] == 0) && (q == buf || q[-1] == '/'))
++            bad = true;
++          q++;
++        }
++        if (bad) return 0;
++      }
+       int ir = unlink(name);
+       if (ir == 0) {
+         ir = symlink(buf,name);
+--- a/CPP/Windows/Control/Dialog.cpp	2016-02-27 21:20:30.000000000 +1100
++++ b/CPP/Windows/Control/Dialog.cpp	2026-12-11 00:53:03.570623104 +1100
+@@ -119,11 +119,18 @@
+ 	{
+ 		if (destWindow == 0) {
+ 			extern wxWindow * g_window;
+-        		if (g_window == 0)
+-			{
+-				printf("INTERNAL ERROR : g_window and destWindow == NULL\n"); abort();
+-			}
+-			destWindow = g_window;
++			extern wxEvtHandler * g_worker_events;
++			if (g_window != 0)
++				destWindow = g_window;
++		}
++		/* Glen's build: before the main window exists (an archive opened from the command line or a
++		   double-click asks for its password straight away) the request goes to a plain event handler
++		   made on the main thread at start-up, instead of aborting. */
++		extern wxEvtHandler * g_worker_events;
++		wxEvtHandler * dest = destWindow ? (wxEvtHandler *)destWindow : g_worker_events;
++		if (dest == 0)
++		{
++			printf("INTERNAL ERROR : no window for the dialog\n"); abort();
+ 		}
+ 		g_tabCreate[ind].sem = new wxSemaphore(0);
+ 
+@@ -133,7 +140,7 @@
+ 
+ 		// send in a thread-safe way
+ 		// DEBUG printf("T=0x%lx - %d : WaitInd(%d,%p): BEGIN\n", wxThread::GetCurrentId(),time(0)-g_T0,g_tabCreate[ind].id,g_tabCreate[ind].parentWindow);
+-		wxPostEvent( destWindow, event );
++		wxPostEvent( dest, event );
+ 
+ 		g_tabCreate[ind].sem->Wait();
+ 
+@@ -191,6 +198,9 @@
+     g_Dialogs[g_NumDialogs++] = dialogInfo; 
+ }
+ 
++struct CFallbackString { unsigned id; const wchar_t *str; };
++extern const CFallbackString g_FallbackStrings[];
++
+ namespace NWindows {
+ 
+ 	UString MyLoadString(UINT resourceID)
+@@ -207,6 +217,11 @@
+ 				}
+ 			}
+ 		}
++		{
++			for (unsigned k = 0; g_FallbackStrings[k].str; k++)
++				if (g_FallbackStrings[k].id == resourceID)
++					return g_FallbackStrings[k].str;
++		}
+ 		printf("MyLoadString(resourceID=%u) : NOT FOUND\n",(unsigned)resourceID);
+ 		return L"FIXME-MyLoadStringW-";
+ 	}
+@@ -499,6 +514,15 @@
+ 	return 0;
+ }
+ 
++class CWorkerEvents : public wxEvtHandler
++{
++public:
++	CWorkerEvents() { Bind(wxEVT_COMMAND_MENU_SELECTED, &CWorkerEvents::OnWorker, this, WORKER_EVENT); }
++	void OnWorker(wxCommandEvent &event) { void myCreateHandle(int n); myCreateHandle(event.GetInt()); }
++};
++wxEvtHandler * g_worker_events = 0;
++void InitWorkerEvents() { if (!g_worker_events) g_worker_events = new CWorkerEvents(); }
++
+ void myCreateHandle(int n)
+ {
+ 	int ret = myCreateHandle2(n);
+@@ -582,3 +606,8 @@
+   return true;
+ }
+ 
++
++
++// Glen's build: English text for every string ID (from 7-Zip 26.06's Windows .rc files) - last in the file so
++// the resource #defines it pulls in can't touch anything above.
++#include "FallbackStrings.inc"
+--- a/CPP/Windows/Control/FallbackStrings.inc	1970-01-01 10:00:00.000000000 +1000
++++ b/CPP/Windows/Control/FallbackStrings.inc	2026-12-11 00:53:03.575295335 +1100
+@@ -0,0 +1,840 @@
++// Generated (Glen's build): English text for every string ID, taken from 7-Zip 26.06's Windows .rc files.
++// Used when a dialog's own table lacks a string (was "FIXME-MyLoadStringW-").
++#include "../../7zip/UI/FileManager/ComboDialogRes.h"
++#include "../../7zip/UI/FileManager/CopyDialogRes.h"
++#include "../../7zip/UI/FileManager/ListViewDialogRes.h"
++#include "../../7zip/UI/FileManager/MessagesDialogRes.h"
++#include "../../7zip/UI/FileManager/OverwriteDialogRes.h"
++#include "../../7zip/UI/FileManager/PasswordDialogRes.h"
++#include "../../7zip/UI/FileManager/ProgressDialog2Res.h"
++#include "../../7zip/UI/FileManager/ProgressDialogRes.h"
++#include "../../7zip/UI/FileManager/PropertyNameRes.h"
++#include "../../7zip/UI/FileManager/SplitDialogRes.h"
++#include "../../7zip/UI/FileManager/resource.h"
++#include "../../7zip/UI/FileManager/resourceGui.h"
++#include "../../7zip/UI/GUI/BenchmarkDialogRes.h"
++#include "../../7zip/UI/GUI/CompressDialogRes.h"
++#include "../../7zip/UI/GUI/ExtractDialogRes.h"
++#include "../../7zip/UI/GUI/ExtractRes.h"
++#include "../../7zip/UI/GUI/resource2.h"
++#include "../../7zip/UI/GUI/resource3.h"
++
++extern const CFallbackString g_FallbackStrings[];
++const CFallbackString g_FallbackStrings[] = {
++#ifdef IDS_CONTEXT_FOLDER
++  { IDS_CONTEXT_FOLDER, L"<Folder>" },
++#endif
++#ifdef IDS_CONTEXT_ARCHIVE
++  { IDS_CONTEXT_ARCHIVE, L"<Archive>" },
++#endif
++#ifdef IDS_CONTEXT_OPEN
++  { IDS_CONTEXT_OPEN, L"Open archive" },
++#endif
++#ifdef IDS_CONTEXT_EXTRACT
++  { IDS_CONTEXT_EXTRACT, L"Extract files..." },
++#endif
++#ifdef IDS_CONTEXT_COMPRESS
++  { IDS_CONTEXT_COMPRESS, L"Add to archive..." },
++#endif
++#ifdef IDS_CONTEXT_TEST
++  { IDS_CONTEXT_TEST, L"Test archive" },
++#endif
++#ifdef IDS_CONTEXT_EXTRACT_HERE
++  { IDS_CONTEXT_EXTRACT_HERE, L"Extract Here" },
++#endif
++#ifdef IDS_CONTEXT_EXTRACT_TO
++  { IDS_CONTEXT_EXTRACT_TO, L"Extract to {0}" },
++#endif
++#ifdef IDS_CONTEXT_COMPRESS_TO
++  { IDS_CONTEXT_COMPRESS_TO, L"Add to {0}" },
++#endif
++#ifdef IDS_CONTEXT_COMPRESS_EMAIL
++  { IDS_CONTEXT_COMPRESS_EMAIL, L"Compress and email..." },
++#endif
++#ifdef IDS_CONTEXT_COMPRESS_TO_EMAIL
++  { IDS_CONTEXT_COMPRESS_TO_EMAIL, L"Compress to {0} and email" },
++#endif
++#ifdef IDS_SELECT_FILES
++  { IDS_SELECT_FILES, L"You must select one or more files" },
++#endif
++#ifdef IDS_FOLDERS_SET_WORK_PATH_TITLE
++  { IDS_FOLDERS_SET_WORK_PATH_TITLE, L"Specify a location for temporary archive files." },
++#endif
++#ifdef IDS_LANG_ENGLISH
++  { IDS_LANG_ENGLISH, L"English" },
++#endif
++#ifdef IDS_LANG_NATIVE
++  { IDS_LANG_NATIVE, L"English" },
++#endif
++#ifdef IDT_ZONE_FOR_OFFICE
++  { IDT_ZONE_FOR_OFFICE, L"For Office files" },
++#endif
++#ifdef IDS_FILE_SIZE
++  { IDS_FILE_SIZE, L"{0} bytes" },
++#endif
++#ifdef IDS_PROP_PATH
++  { IDS_PROP_PATH, L"Path" },
++#endif
++#ifdef IDS_PROP_NAME
++  { IDS_PROP_NAME, L"Name" },
++#endif
++#ifdef IDS_PROP_EXTENSION
++  { IDS_PROP_EXTENSION, L"Extension" },
++#endif
++#ifdef IDS_PROP_IS_FOLDER
++  { IDS_PROP_IS_FOLDER, L"Folder" },
++#endif
++#ifdef IDS_PROP_SIZE
++  { IDS_PROP_SIZE, L"Size" },
++#endif
++#ifdef IDS_PROP_PACKED_SIZE
++  { IDS_PROP_PACKED_SIZE, L"Packed Size" },
++#endif
++#ifdef IDS_PROP_ATTRIBUTES
++  { IDS_PROP_ATTRIBUTES, L"Attributes" },
++#endif
++#ifdef IDS_PROP_CTIME
++  { IDS_PROP_CTIME, L"Created" },
++#endif
++#ifdef IDS_PROP_ATIME
++  { IDS_PROP_ATIME, L"Accessed" },
++#endif
++#ifdef IDS_PROP_MTIME
++  { IDS_PROP_MTIME, L"Modified" },
++#endif
++#ifdef IDS_PROP_SOLID
++  { IDS_PROP_SOLID, L"Solid" },
++#endif
++#ifdef IDS_PROP_C0MMENTED
++  { IDS_PROP_C0MMENTED, L"Commented" },
++#endif
++#ifdef IDS_PROP_ENCRYPTED
++  { IDS_PROP_ENCRYPTED, L"Encrypted" },
++#endif
++#ifdef IDS_PROP_SPLIT_BEFORE
++  { IDS_PROP_SPLIT_BEFORE, L"Split Before" },
++#endif
++#ifdef IDS_PROP_SPLIT_AFTER
++  { IDS_PROP_SPLIT_AFTER, L"Split After" },
++#endif
++#ifdef IDS_PROP_DICTIONARY_SIZE
++  { IDS_PROP_DICTIONARY_SIZE, L"Dictionary" },
++#endif
++#ifdef IDS_PROP_CRC
++  { IDS_PROP_CRC, L"CRC" },
++#endif
++#ifdef IDS_PROP_FILE_TYPE
++  { IDS_PROP_FILE_TYPE, L"Type" },
++#endif
++#ifdef IDS_PROP_ANTI
++  { IDS_PROP_ANTI, L"Anti" },
++#endif
++#ifdef IDS_PROP_METHOD
++  { IDS_PROP_METHOD, L"Method" },
++#endif
++#ifdef IDS_PROP_HOST_OS
++  { IDS_PROP_HOST_OS, L"Host OS" },
++#endif
++#ifdef IDS_PROP_FILE_SYSTEM
++  { IDS_PROP_FILE_SYSTEM, L"File System" },
++#endif
++#ifdef IDS_PROP_USER
++  { IDS_PROP_USER, L"User" },
++#endif
++#ifdef IDS_PROP_GROUP
++  { IDS_PROP_GROUP, L"Group" },
++#endif
++#ifdef IDS_PROP_BLOCK
++  { IDS_PROP_BLOCK, L"Block" },
++#endif
++#ifdef IDS_PROP_COMMENT
++  { IDS_PROP_COMMENT, L"Comment" },
++#endif
++#ifdef IDS_PROP_POSITION
++  { IDS_PROP_POSITION, L"Position" },
++#endif
++#ifdef IDS_PROP_PREFIX
++  { IDS_PROP_PREFIX, L"Path Prefix" },
++#endif
++#ifdef IDS_PROP_FOLDERS
++  { IDS_PROP_FOLDERS, L"Folders" },
++#endif
++#ifdef IDS_PROP_FILES
++  { IDS_PROP_FILES, L"Files" },
++#endif
++#ifdef IDS_PROP_VERSION
++  { IDS_PROP_VERSION, L"Version" },
++#endif
++#ifdef IDS_PROP_VOLUME
++  { IDS_PROP_VOLUME, L"Volume" },
++#endif
++#ifdef IDS_PROP_IS_VOLUME
++  { IDS_PROP_IS_VOLUME, L"Multivolume" },
++#endif
++#ifdef IDS_PROP_OFFSET
++  { IDS_PROP_OFFSET, L"Offset" },
++#endif
++#ifdef IDS_PROP_LINKS
++  { IDS_PROP_LINKS, L"Links" },
++#endif
++#ifdef IDS_PROP_NUM_BLOCKS
++  { IDS_PROP_NUM_BLOCKS, L"Blocks" },
++#endif
++#ifdef IDS_PROP_NUM_VOLUMES
++  { IDS_PROP_NUM_VOLUMES, L"Volumes" },
++#endif
++#ifdef IDS_PROP_BIT64
++  { IDS_PROP_BIT64, L"64-bit" },
++#endif
++#ifdef IDS_PROP_BIG_ENDIAN
++  { IDS_PROP_BIG_ENDIAN, L"Big-endian" },
++#endif
++#ifdef IDS_PROP_CPU
++  { IDS_PROP_CPU, L"CPU" },
++#endif
++#ifdef IDS_PROP_PHY_SIZE
++  { IDS_PROP_PHY_SIZE, L"Physical Size" },
++#endif
++#ifdef IDS_PROP_HEADERS_SIZE
++  { IDS_PROP_HEADERS_SIZE, L"Headers Size" },
++#endif
++#ifdef IDS_PROP_CHECKSUM
++  { IDS_PROP_CHECKSUM, L"Checksum" },
++#endif
++#ifdef IDS_PROP_CHARACTS
++  { IDS_PROP_CHARACTS, L"Characteristics" },
++#endif
++#ifdef IDS_PROP_VA
++  { IDS_PROP_VA, L"Virtual Address" },
++#endif
++#ifdef IDS_PROP_ID
++  { IDS_PROP_ID, L"ID" },
++#endif
++#ifdef IDS_PROP_SHORT_NAME
++  { IDS_PROP_SHORT_NAME, L"Short Name" },
++#endif
++#ifdef IDS_PROP_CREATOR_APP
++  { IDS_PROP_CREATOR_APP, L"Creator Application" },
++#endif
++#ifdef IDS_PROP_SECTOR_SIZE
++  { IDS_PROP_SECTOR_SIZE, L"Sector Size" },
++#endif
++#ifdef IDS_PROP_POSIX_ATTRIB
++  { IDS_PROP_POSIX_ATTRIB, L"Mode" },
++#endif
++#ifdef IDS_PROP_SYM_LINK
++  { IDS_PROP_SYM_LINK, L"Symbolic Link" },
++#endif
++#ifdef IDS_PROP_ERROR
++  { IDS_PROP_ERROR, L"Error" },
++#endif
++#ifdef IDS_PROP_TOTAL_SIZE
++  { IDS_PROP_TOTAL_SIZE, L"Total Size" },
++#endif
++#ifdef IDS_PROP_FREE_SPACE
++  { IDS_PROP_FREE_SPACE, L"Free Space" },
++#endif
++#ifdef IDS_PROP_CLUSTER_SIZE
++  { IDS_PROP_CLUSTER_SIZE, L"Cluster Size" },
++#endif
++#ifdef IDS_PROP_VOLUME_NAME
++  { IDS_PROP_VOLUME_NAME, L"Label" },
++#endif
++#ifdef IDS_PROP_LOCAL_NAME
++  { IDS_PROP_LOCAL_NAME, L"Local Name" },
++#endif
++#ifdef IDS_PROP_PROVIDER
++  { IDS_PROP_PROVIDER, L"Provider" },
++#endif
++#ifdef IDS_PROP_NT_SECURITY
++  { IDS_PROP_NT_SECURITY, L"NT Security" },
++#endif
++#ifdef IDS_PROP_ALT_STREAM
++  { IDS_PROP_ALT_STREAM, L"Alternate Stream" },
++#endif
++#ifdef IDS_PROP_AUX
++  { IDS_PROP_AUX, L"Aux" },
++#endif
++#ifdef IDS_PROP_DELETED
++  { IDS_PROP_DELETED, L"Deleted" },
++#endif
++#ifdef IDS_PROP_IS_TREE
++  { IDS_PROP_IS_TREE, L"Is Tree" },
++#endif
++#ifdef IDS_PROP_SHA1
++  { IDS_PROP_SHA1, L"SHA-1" },
++#endif
++#ifdef IDS_PROP_SHA256
++  { IDS_PROP_SHA256, L"SHA-256" },
++#endif
++#ifdef IDS_PROP_ERROR_TYPE
++  { IDS_PROP_ERROR_TYPE, L"Error Type" },
++#endif
++#ifdef IDS_PROP_NUM_ERRORS
++  { IDS_PROP_NUM_ERRORS, L"Errors" },
++#endif
++#ifdef IDS_PROP_ERROR_FLAGS
++  { IDS_PROP_ERROR_FLAGS, L"Errors" },
++#endif
++#ifdef IDS_PROP_WARNING_FLAGS
++  { IDS_PROP_WARNING_FLAGS, L"Warnings" },
++#endif
++#ifdef IDS_PROP_WARNING
++  { IDS_PROP_WARNING, L"Warning" },
++#endif
++#ifdef IDS_PROP_NUM_STREAMS
++  { IDS_PROP_NUM_STREAMS, L"Streams" },
++#endif
++#ifdef IDS_PROP_NUM_ALT_STREAMS
++  { IDS_PROP_NUM_ALT_STREAMS, L"Alternate Streams" },
++#endif
++#ifdef IDS_PROP_ALT_STREAMS_SIZE
++  { IDS_PROP_ALT_STREAMS_SIZE, L"Alternate Streams Size" },
++#endif
++#ifdef IDS_PROP_VIRTUAL_SIZE
++  { IDS_PROP_VIRTUAL_SIZE, L"Virtual Size" },
++#endif
++#ifdef IDS_PROP_UNPACK_SIZE
++  { IDS_PROP_UNPACK_SIZE, L"Unpack Size" },
++#endif
++#ifdef IDS_PROP_TOTAL_PHY_SIZE
++  { IDS_PROP_TOTAL_PHY_SIZE, L"Total Physical Size" },
++#endif
++#ifdef IDS_PROP_VOLUME_INDEX
++  { IDS_PROP_VOLUME_INDEX, L"Volume Index" },
++#endif
++#ifdef IDS_PROP_SUBTYPE
++  { IDS_PROP_SUBTYPE, L"SubType" },
++#endif
++#ifdef IDS_PROP_SHORT_COMMENT
++  { IDS_PROP_SHORT_COMMENT, L"Short Comment" },
++#endif
++#ifdef IDS_PROP_CODE_PAGE
++  { IDS_PROP_CODE_PAGE, L"Code Page" },
++#endif
++#ifdef IDS_PROP_IS_NOT_ARC_TYPE
++  { IDS_PROP_IS_NOT_ARC_TYPE, L"Is not archive type" },
++#endif
++#ifdef IDS_PROP_PHY_SIZE_CANT_BE_DETECTED
++  { IDS_PROP_PHY_SIZE_CANT_BE_DETECTED, L"Physical Size can't be detected" },
++#endif
++#ifdef IDS_PROP_ZEROS_TAIL_IS_ALLOWED
++  { IDS_PROP_ZEROS_TAIL_IS_ALLOWED, L"Zeros Tail Is Allowed" },
++#endif
++#ifdef IDS_PROP_TAIL_SIZE
++  { IDS_PROP_TAIL_SIZE, L"Tail Size" },
++#endif
++#ifdef IDS_PROP_EMB_STUB_SIZE
++  { IDS_PROP_EMB_STUB_SIZE, L"Embedded Stub Size" },
++#endif
++#ifdef IDS_PROP_NT_REPARSE
++  { IDS_PROP_NT_REPARSE, L"Link" },
++#endif
++#ifdef IDS_PROP_HARD_LINK
++  { IDS_PROP_HARD_LINK, L"Hard Link" },
++#endif
++#ifdef IDS_PROP_INODE
++  { IDS_PROP_INODE, L"iNode" },
++#endif
++#ifdef IDS_PROP_STREAM_ID
++  { IDS_PROP_STREAM_ID, L"Stream ID" },
++#endif
++#ifdef IDS_PROP_READ_ONLY
++  { IDS_PROP_READ_ONLY, L"Read-only" },
++#endif
++#ifdef IDS_PROP_OUT_NAME
++  { IDS_PROP_OUT_NAME, L"Out Name" },
++#endif
++#ifdef IDS_PROP_COPY_LINK
++  { IDS_PROP_COPY_LINK, L"Copy Link" },
++#endif
++#ifdef IDS_PROP_ARC_FILE_NAME
++  { IDS_PROP_ARC_FILE_NAME, L"ArcFileName" },
++#endif
++#ifdef IDS_PROP_IS_HASH
++  { IDS_PROP_IS_HASH, L"IsHash" },
++#endif
++#ifdef IDS_PROP_CHANGE_TIME
++  { IDS_PROP_CHANGE_TIME, L"Metadata Changed" },
++#endif
++#ifdef IDS_PROP_USER_ID
++  { IDS_PROP_USER_ID, L"User ID" },
++#endif
++#ifdef IDS_PROP_GROUP_ID
++  { IDS_PROP_GROUP_ID, L"Group ID" },
++#endif
++#ifdef IDS_PROP_DEVICE_MAJOR
++  { IDS_PROP_DEVICE_MAJOR, L"Device Major" },
++#endif
++#ifdef IDS_PROP_DEVICE_MINOR
++  { IDS_PROP_DEVICE_MINOR, L"Device Minor" },
++#endif
++#ifdef IDS_PROP_DEV_MAJOR
++  { IDS_PROP_DEV_MAJOR, L"Dev Major" },
++#endif
++#ifdef IDS_PROP_DEV_MINOR
++  { IDS_PROP_DEV_MINOR, L"Dev Minor" },
++#endif
++#ifdef IDS_SYSTEM_ALL_USERS
++  { IDS_SYSTEM_ALL_USERS, L"All users" },
++#endif
++#ifdef IDS_BOOKMARK
++  { IDS_BOOKMARK, L"Bookmark" },
++#endif
++#ifdef IDS_OPTIONS
++  { IDS_OPTIONS, L"Options" },
++#endif
++#ifdef IDS_N_SELECTED_ITEMS
++  { IDS_N_SELECTED_ITEMS, L"{0} object(s) selected" },
++#endif
++#ifdef IDS_FILE_EXIST
++  { IDS_FILE_EXIST, L"File {0} is already exist" },
++#endif
++#ifdef IDS_WANT_UPDATE_MODIFIED_FILE
++  { IDS_WANT_UPDATE_MODIFIED_FILE, L"File '{0}' was modified.\nDo you want to update it in the archive?" },
++#endif
++#ifdef IDS_CANNOT_UPDATE_FILE
++  { IDS_CANNOT_UPDATE_FILE, L"Cannot update file\n'{0}'" },
++#endif
++#ifdef IDS_CANNOT_START_EDITOR
++  { IDS_CANNOT_START_EDITOR, L"Cannot start editor." },
++#endif
++#ifdef IDS_VIRUS
++  { IDS_VIRUS, L"The file looks like a virus (the file name contains long spaces in name)." },
++#endif
++#ifdef IDS_MESSAGE_UNSUPPORTED_OPERATION_FOR_LONG_PATH_FOLDER
++  { IDS_MESSAGE_UNSUPPORTED_OPERATION_FOR_LONG_PATH_FOLDER, L"The operation cannot be called from a folder that has a long path." },
++#endif
++#ifdef IDS_SELECT_ONE_FILE
++  { IDS_SELECT_ONE_FILE, L"You must select one file" },
++#endif
++#ifdef IDS_TOO_MANY_ITEMS
++  { IDS_TOO_MANY_ITEMS, L"Too many items" },
++#endif
++#ifdef IDS_COPY
++  { IDS_COPY, L"Copy" },
++#endif
++#ifdef IDS_MOVE
++  { IDS_MOVE, L"Move" },
++#endif
++#ifdef IDS_COPY_TO
++  { IDS_COPY_TO, L"Copy to:" },
++#endif
++#ifdef IDS_MOVE_TO
++  { IDS_MOVE_TO, L"Move to:" },
++#endif
++#ifdef IDS_COPYING
++  { IDS_COPYING, L"Copying..." },
++#endif
++#ifdef IDS_RENAMING
++  { IDS_RENAMING, L"Renaming..." },
++#endif
++#ifdef IDS_OPERATION_IS_NOT_SUPPORTED
++  { IDS_OPERATION_IS_NOT_SUPPORTED, L"Operation is not supported." },
++#endif
++#ifdef IDS_ERROR_RENAMING
++  { IDS_ERROR_RENAMING, L"Error Renaming File or Folder" },
++#endif
++#ifdef IDS_CONFIRM_FILE_COPY
++  { IDS_CONFIRM_FILE_COPY, L"Confirm File Copy" },
++#endif
++#ifdef IDS_WANT_TO_COPY_FILES
++  { IDS_WANT_TO_COPY_FILES, L"Are you sure you want to copy files to archive" },
++#endif
++#ifdef IDS_CONFIRM_FILE_DELETE
++  { IDS_CONFIRM_FILE_DELETE, L"Confirm File Delete" },
++#endif
++#ifdef IDS_CONFIRM_FOLDER_DELETE
++  { IDS_CONFIRM_FOLDER_DELETE, L"Confirm Folder Delete" },
++#endif
++#ifdef IDS_CONFIRM_ITEMS_DELETE
++  { IDS_CONFIRM_ITEMS_DELETE, L"Confirm Multiple File Delete" },
++#endif
++#ifdef IDS_WANT_TO_DELETE_FILE
++  { IDS_WANT_TO_DELETE_FILE, L"Are you sure you want to delete '{0}'?" },
++#endif
++#ifdef IDS_WANT_TO_DELETE_FOLDER
++  { IDS_WANT_TO_DELETE_FOLDER, L"Are you sure you want to delete the folder '{0}' and all its contents?" },
++#endif
++#ifdef IDS_WANT_TO_DELETE_ITEMS
++  { IDS_WANT_TO_DELETE_ITEMS, L"Are you sure you want to delete these {0} items?" },
++#endif
++#ifdef IDS_DELETING
++  { IDS_DELETING, L"Deleting..." },
++#endif
++#ifdef IDS_ERROR_DELETING
++  { IDS_ERROR_DELETING, L"Error Deleting File or Folder" },
++#endif
++#ifdef IDS_ERROR_LONG_PATH_TO_RECYCLE
++  { IDS_ERROR_LONG_PATH_TO_RECYCLE, L"The system cannot move a file with long path to the Recycle Bin" },
++#endif
++#ifdef IDS_CREATE_FOLDER
++  { IDS_CREATE_FOLDER, L"Create Folder" },
++#endif
++#ifdef IDS_CREATE_FILE
++  { IDS_CREATE_FILE, L"Create File" },
++#endif
++#ifdef IDS_CREATE_FOLDER_NAME
++  { IDS_CREATE_FOLDER_NAME, L"Folder name:" },
++#endif
++#ifdef IDS_CREATE_FILE_NAME
++  { IDS_CREATE_FILE_NAME, L"File Name:" },
++#endif
++#ifdef IDS_CREATE_FOLDER_DEFAULT_NAME
++  { IDS_CREATE_FOLDER_DEFAULT_NAME, L"New Folder" },
++#endif
++#ifdef IDS_CREATE_FILE_DEFAULT_NAME
++  { IDS_CREATE_FILE_DEFAULT_NAME, L"New File" },
++#endif
++#ifdef IDS_CREATE_FOLDER_ERROR
++  { IDS_CREATE_FOLDER_ERROR, L"Error Creating Folder" },
++#endif
++#ifdef IDS_CREATE_FILE_ERROR
++  { IDS_CREATE_FILE_ERROR, L"Error Creating File" },
++#endif
++#ifdef IDS_COMMENT
++  { IDS_COMMENT, L"Comment" },
++#endif
++#ifdef IDS_COMMENT2
++  { IDS_COMMENT2, L"&Comment:" },
++#endif
++#ifdef IDS_SELECT
++  { IDS_SELECT, L"Select" },
++#endif
++#ifdef IDS_DESELECT
++  { IDS_DESELECT, L"Deselect" },
++#endif
++#ifdef IDS_SELECT_MASK
++  { IDS_SELECT_MASK, L"Mask:" },
++#endif
++#ifdef IDS_PROPERTIES
++  { IDS_PROPERTIES, L"Properties" },
++#endif
++#ifdef IDS_FOLDERS_HISTORY
++  { IDS_FOLDERS_HISTORY, L"Folders History" },
++#endif
++#ifdef IDS_COMPUTER
++  { IDS_COMPUTER, L"Computer" },
++#endif
++#ifdef IDS_NETWORK
++  { IDS_NETWORK, L"Network" },
++#endif
++#ifdef IDS_DOCUMENTS
++  { IDS_DOCUMENTS, L"Documents" },
++#endif
++#ifdef IDS_SYSTEM
++  { IDS_SYSTEM, L"System" },
++#endif
++#ifdef IDS_ADD
++  { IDS_ADD, L"Add" },
++#endif
++#ifdef IDS_EXTRACT
++  { IDS_EXTRACT, L"Extract" },
++#endif
++#ifdef IDS_TEST
++  { IDS_TEST, L"Test" },
++#endif
++#ifdef IDS_BUTTON_COPY
++  { IDS_BUTTON_COPY, L"Copy" },
++#endif
++#ifdef IDS_BUTTON_MOVE
++  { IDS_BUTTON_MOVE, L"Move" },
++#endif
++#ifdef IDS_BUTTON_DELETE
++  { IDS_BUTTON_DELETE, L"Delete" },
++#endif
++#ifdef IDS_BUTTON_INFO
++  { IDS_BUTTON_INFO, L"Info" },
++#endif
++#ifdef IDS_SPLITTING
++  { IDS_SPLITTING, L"Splitting..." },
++#endif
++#ifdef IDS_SPLIT_CONFIRM_TITLE
++  { IDS_SPLIT_CONFIRM_TITLE, L"Confirm Splitting" },
++#endif
++#ifdef IDS_SPLIT_CONFIRM_MESSAGE
++  { IDS_SPLIT_CONFIRM_MESSAGE, L"Are you sure you want to split file into {0} volumes?" },
++#endif
++#ifdef IDS_SPLIT_VOL_MUST_BE_SMALLER
++  { IDS_SPLIT_VOL_MUST_BE_SMALLER, L"Volume size must be smaller than size of original file" },
++#endif
++#ifdef IDS_COMBINE
++  { IDS_COMBINE, L"Combine Files" },
++#endif
++#ifdef IDS_COMBINE_TO
++  { IDS_COMBINE_TO, L"&Combine to:" },
++#endif
++#ifdef IDS_COMBINING
++  { IDS_COMBINING, L"Combining..." },
++#endif
++#ifdef IDS_COMBINE_SELECT_ONE_FILE
++  { IDS_COMBINE_SELECT_ONE_FILE, L"Select only first part of split file" },
++#endif
++#ifdef IDS_COMBINE_CANT_DETECT_SPLIT_FILE
++  { IDS_COMBINE_CANT_DETECT_SPLIT_FILE, L"Cannot detect file as split file" },
++#endif
++#ifdef IDS_COMBINE_CANT_FIND_MORE_THAN_ONE_PART
++  { IDS_COMBINE_CANT_FIND_MORE_THAN_ONE_PART, L"Cannot find more than one part of split file" },
++#endif
++#ifdef IDS_MESSAGE_NO_ERRORS
++  { IDS_MESSAGE_NO_ERRORS, L"There are no errors" },
++#endif
++#ifdef IDS_PROGRESS_TESTING
++  { IDS_PROGRESS_TESTING, L"Testing" },
++#endif
++#ifdef IDS_MOVING
++  { IDS_MOVING, L"Moving..." },
++#endif
++#ifdef IDS_CHECKSUM_CALCULATING
++  { IDS_CHECKSUM_CALCULATING, L"Checksum calculating..." },
++#endif
++#ifdef IDS_CHECKSUM_INFORMATION
++  { IDS_CHECKSUM_INFORMATION, L"Checksum information" },
++#endif
++#ifdef IDS_CHECKSUM_CRC_DATA
++  { IDS_CHECKSUM_CRC_DATA, L"CRC checksum for data:" },
++#endif
++#ifdef IDS_CHECKSUM_CRC_DATA_NAMES
++  { IDS_CHECKSUM_CRC_DATA_NAMES, L"CRC checksum for data and names:" },
++#endif
++#ifdef IDS_CHECKSUM_CRC_STREAMS_NAMES
++  { IDS_CHECKSUM_CRC_STREAMS_NAMES, L"CRC checksum for streams and names:" },
++#endif
++#ifdef IDS_INCORRECT_VOLUME_SIZE
++  { IDS_INCORRECT_VOLUME_SIZE, L"Incorrect volume size" },
++#endif
++#ifdef IDS_OPENNING
++  { IDS_OPENNING, L"Opening..." },
++#endif
++#ifdef IDS_SCANNING
++  { IDS_SCANNING, L"Scanning..." },
++#endif
++#ifdef IDS_MEM_REQUIRES_BIG_MEM
++  { IDS_MEM_REQUIRES_BIG_MEM, L"The operation requires big amount of memory (RAM)." },
++#endif
++#ifdef IDS_MEM_REQUIRED_MEM_SIZE
++  { IDS_MEM_REQUIRED_MEM_SIZE, L"required memory usage size" },
++#endif
++#ifdef IDS_MEM_CURRENT_MEM_LIMIT
++  { IDS_MEM_CURRENT_MEM_LIMIT, L"allowed memory usage limit" },
++#endif
++#ifdef IDS_MEM_USAGE_LIMIT_SET_BY_7ZIP
++  { IDS_MEM_USAGE_LIMIT_SET_BY_7ZIP, L"memory usage limit set by 7-Zip" },
++#endif
++#ifdef IDS_MEM_RAM_SIZE
++  { IDS_MEM_RAM_SIZE, L"RAM size" },
++#endif
++#ifdef IDS_MSG_ARC_UNPACKING_WAS_SKIPPED
++  { IDS_MSG_ARC_UNPACKING_WAS_SKIPPED, L"Archive extraction was skipped." },
++#endif
++#ifdef IDS_PASSWORD_NOT_MATCH
++  { IDS_PASSWORD_NOT_MATCH, L"Passwords do not match" },
++#endif
++#ifdef IDS_PASSWORD_USE_ASCII
++  { IDS_PASSWORD_USE_ASCII, L"Use only English letters, numbers and special characters (!, #, $, ...) for password." },
++#endif
++#ifdef IDS_PASSWORD_TOO_LONG
++  { IDS_PASSWORD_TOO_LONG, L"Password is too long" },
++#endif
++#ifdef IDS_METHOD_STORE
++  { IDS_METHOD_STORE, L"Store" },
++#endif
++#ifdef IDS_METHOD_FASTEST
++  { IDS_METHOD_FASTEST, L"Fastest" },
++#endif
++#ifdef IDS_METHOD_FAST
++  { IDS_METHOD_FAST, L"Fast" },
++#endif
++#ifdef IDS_METHOD_NORMAL
++  { IDS_METHOD_NORMAL, L"Normal" },
++#endif
++#ifdef IDS_METHOD_MAXIMUM
++  { IDS_METHOD_MAXIMUM, L"Maximum" },
++#endif
++#ifdef IDS_METHOD_ULTRA
++  { IDS_METHOD_ULTRA, L"Ultra" },
++#endif
++#ifdef IDS_COMPRESS_UPDATE_MODE_ADD
++  { IDS_COMPRESS_UPDATE_MODE_ADD, L"Add and replace files" },
++#endif
++#ifdef IDS_COMPRESS_UPDATE_MODE_UPDATE
++  { IDS_COMPRESS_UPDATE_MODE_UPDATE, L"Update and add files" },
++#endif
++#ifdef IDS_COMPRESS_UPDATE_MODE_FRESH
++  { IDS_COMPRESS_UPDATE_MODE_FRESH, L"Freshen existing files" },
++#endif
++#ifdef IDS_COMPRESS_UPDATE_MODE_SYNC
++  { IDS_COMPRESS_UPDATE_MODE_SYNC, L"Synchronize files" },
++#endif
++#ifdef IDS_OPEN_TYPE_ALL_FILES
++  { IDS_OPEN_TYPE_ALL_FILES, L"All Files" },
++#endif
++#ifdef IDS_COMPRESS_SET_ARCHIVE_BROWSE
++  { IDS_COMPRESS_SET_ARCHIVE_BROWSE, L"Browse" },
++#endif
++#ifdef IDS_COMPRESS_NON_SOLID
++  { IDS_COMPRESS_NON_SOLID, L"Non-solid" },
++#endif
++#ifdef IDS_COMPRESS_SOLID
++  { IDS_COMPRESS_SOLID, L"Solid" },
++#endif
++#ifdef IDS_SPLIT_CONFIRM
++  { IDS_SPLIT_CONFIRM, L"Specified volume size: {0} bytes.\nAre you sure you want to split archive into such volumes?" },
++#endif
++#ifdef IDS_COMPRESS_SEC
++  { IDS_COMPRESS_SEC, L"sec" },
++#endif
++#ifdef IDS_COMPRESS_NS
++  { IDS_COMPRESS_NS, L"ns" },
++#endif
++#ifdef IDS_MEM_OPERATION_BLOCKED
++  { IDS_MEM_OPERATION_BLOCKED, L"The operation was blocked by 7-Zip." },
++#endif
++#ifdef IDS_MEM_ERROR
++  { IDS_MEM_ERROR, L"The system cannot allocate the required amount of memory" },
++#endif
++#ifdef IDS_CANNOT_CREATE_FOLDER
++  { IDS_CANNOT_CREATE_FOLDER, L"Cannot create folder '{0}'" },
++#endif
++#ifdef IDS_UPDATE_NOT_SUPPORTED
++  { IDS_UPDATE_NOT_SUPPORTED, L"Update operations are not supported for this archive." },
++#endif
++#ifdef IDS_CANT_OPEN_ARCHIVE
++  { IDS_CANT_OPEN_ARCHIVE, L"Cannot open file '{0}' as archive" },
++#endif
++#ifdef IDS_CANT_OPEN_ENCRYPTED_ARCHIVE
++  { IDS_CANT_OPEN_ENCRYPTED_ARCHIVE, L"Cannot open encrypted archive '{0}'. Wrong password?" },
++#endif
++#ifdef IDS_UNSUPPORTED_ARCHIVE_TYPE
++  { IDS_UNSUPPORTED_ARCHIVE_TYPE, L"Unsupported archive type" },
++#endif
++#ifdef IDS_CANT_OPEN_AS_TYPE
++  { IDS_CANT_OPEN_AS_TYPE, L"Cannot open the file as {0} archive" },
++#endif
++#ifdef IDS_IS_OPEN_AS_TYPE
++  { IDS_IS_OPEN_AS_TYPE, L"The file is open as {0} archive" },
++#endif
++#ifdef IDS_IS_OPEN_WITH_OFFSET
++  { IDS_IS_OPEN_WITH_OFFSET, L"The archive is open with offset" },
++#endif
++#ifdef IDS_PROGRESS_EXTRACTING
++  { IDS_PROGRESS_EXTRACTING, L"Extracting" },
++#endif
++#ifdef IDS_PROGRESS_SKIPPING
++  { IDS_PROGRESS_SKIPPING, L"Skipping" },
++#endif
++#ifdef IDS_EXTRACT_SET_FOLDER
++  { IDS_EXTRACT_SET_FOLDER, L"Specify a location for extracted files." },
++#endif
++#ifdef IDS_EXTRACT_PATHS_FULL
++  { IDS_EXTRACT_PATHS_FULL, L"Full pathnames" },
++#endif
++#ifdef IDS_EXTRACT_PATHS_NO
++  { IDS_EXTRACT_PATHS_NO, L"No pathnames" },
++#endif
++#ifdef IDS_EXTRACT_PATHS_ABS
++  { IDS_EXTRACT_PATHS_ABS, L"Absolute pathnames" },
++#endif
++#ifdef IDS_PATH_MODE_RELAT
++  { IDS_PATH_MODE_RELAT, L"Relative pathnames" },
++#endif
++#ifdef IDS_EXTRACT_OVERWRITE_ASK
++  { IDS_EXTRACT_OVERWRITE_ASK, L"Ask before overwrite" },
++#endif
++#ifdef IDS_EXTRACT_OVERWRITE_WITHOUT_PROMPT
++  { IDS_EXTRACT_OVERWRITE_WITHOUT_PROMPT, L"Overwrite without prompt" },
++#endif
++#ifdef IDS_EXTRACT_OVERWRITE_SKIP_EXISTING
++  { IDS_EXTRACT_OVERWRITE_SKIP_EXISTING, L"Skip existing files" },
++#endif
++#ifdef IDS_EXTRACT_OVERWRITE_RENAME
++  { IDS_EXTRACT_OVERWRITE_RENAME, L"Auto rename" },
++#endif
++#ifdef IDS_EXTRACT_OVERWRITE_RENAME_EXISTING
++  { IDS_EXTRACT_OVERWRITE_RENAME_EXISTING, L"Auto rename existing files" },
++#endif
++#ifdef IDS_EXTRACT_MESSAGE_UNSUPPORTED_METHOD
++  { IDS_EXTRACT_MESSAGE_UNSUPPORTED_METHOD, L"Unsupported compression method for '{0}'." },
++#endif
++#ifdef IDS_EXTRACT_MESSAGE_DATA_ERROR
++  { IDS_EXTRACT_MESSAGE_DATA_ERROR, L"Data error in '{0}'. File is broken" },
++#endif
++#ifdef IDS_EXTRACT_MESSAGE_CRC_ERROR
++  { IDS_EXTRACT_MESSAGE_CRC_ERROR, L"CRC failed in '{0}'. File is broken." },
++#endif
++#ifdef IDS_EXTRACT_MESSAGE_DATA_ERROR_ENCRYPTED
++  { IDS_EXTRACT_MESSAGE_DATA_ERROR_ENCRYPTED, L"Data error in encrypted file '{0}'. Wrong password?" },
++#endif
++#ifdef IDS_EXTRACT_MESSAGE_CRC_ERROR_ENCRYPTED
++  { IDS_EXTRACT_MESSAGE_CRC_ERROR_ENCRYPTED, L"CRC failed in encrypted file '{0}'. Wrong password?" },
++#endif
++#ifdef IDS_EXTRACT_MSG_WRONG_PSW_GUESS
++  { IDS_EXTRACT_MSG_WRONG_PSW_GUESS, L"Wrong password?" },
++#endif
++#ifdef IDS_EXTRACT_MSG_UNSUPPORTED_METHOD
++  { IDS_EXTRACT_MSG_UNSUPPORTED_METHOD, L"Unsupported compression method" },
++#endif
++#ifdef IDS_EXTRACT_MSG_DATA_ERROR
++  { IDS_EXTRACT_MSG_DATA_ERROR, L"Data error" },
++#endif
++#ifdef IDS_EXTRACT_MSG_CRC_ERROR
++  { IDS_EXTRACT_MSG_CRC_ERROR, L"CRC failed" },
++#endif
++#ifdef IDS_EXTRACT_MSG_UNAVAILABLE_DATA
++  { IDS_EXTRACT_MSG_UNAVAILABLE_DATA, L"Unavailable data" },
++#endif
++#ifdef IDS_EXTRACT_MSG_UEXPECTED_END
++  { IDS_EXTRACT_MSG_UEXPECTED_END, L"Unexpected end of data" },
++#endif
++#ifdef IDS_EXTRACT_MSG_DATA_AFTER_END
++  { IDS_EXTRACT_MSG_DATA_AFTER_END, L"There are some data after the end of the payload data" },
++#endif
++#ifdef IDS_EXTRACT_MSG_IS_NOT_ARC
++  { IDS_EXTRACT_MSG_IS_NOT_ARC, L"Is not archive" },
++#endif
++#ifdef IDS_EXTRACT_MSG_HEADERS_ERROR
++  { IDS_EXTRACT_MSG_HEADERS_ERROR, L"Headers Error" },
++#endif
++#ifdef IDS_EXTRACT_MSG_WRONG_PSW_CLAIM
++  { IDS_EXTRACT_MSG_WRONG_PSW_CLAIM, L"Wrong password" },
++#endif
++#ifdef IDS_OPEN_MSG_UNAVAILABLE_START
++  { IDS_OPEN_MSG_UNAVAILABLE_START, L"Unavailable start of archive" },
++#endif
++#ifdef IDS_OPEN_MSG_UNCONFIRMED_START
++  { IDS_OPEN_MSG_UNCONFIRMED_START, L"Unconfirmed start of archive" },
++#endif
++#ifdef IDS_OPEN_MSG_UNSUPPORTED_FEATURE
++  { IDS_OPEN_MSG_UNSUPPORTED_FEATURE, L"Unsupported feature" },
++#endif
++#ifdef IDS_PROGRESS_COMPRESSING
++  { IDS_PROGRESS_COMPRESSING, L"Compressing" },
++#endif
++#ifdef IDS_ARCHIVES_COLON
++  { IDS_ARCHIVES_COLON, L"Archives:" },
++#endif
++#ifdef IDS_PROGRESS_REMOVE
++  { IDS_PROGRESS_REMOVE, L"Removing" },
++#endif
++#ifdef IDS_PROGRESS_ADD
++  { IDS_PROGRESS_ADD, L"Adding" },
++#endif
++#ifdef IDS_PROGRESS_UPDATE
++  { IDS_PROGRESS_UPDATE, L"Updating" },
++#endif
++#ifdef IDS_PROGRESS_ANALYZE
++  { IDS_PROGRESS_ANALYZE, L"Analyzing" },
++#endif
++#ifdef IDS_PROGRESS_REPLICATE
++  { IDS_PROGRESS_REPLICATE, L"Replicating" },
++#endif
++#ifdef IDS_PROGRESS_REPACK
++  { IDS_PROGRESS_REPACK, L"Repacking" },
++#endif
++#ifdef IDS_PROGRESS_DELETE
++  { IDS_PROGRESS_DELETE, L"Deleting" },
++#endif
++#ifdef IDS_PROGRESS_HEADER
++  { IDS_PROGRESS_HEADER, L"Header creating" },
++#endif
++  { 0, 0 } };
+--- a/CPP/7zip/UI/FileManager/wxFM.cpp	2015-06-23 07:18:24.000000000 +1000
++++ b/CPP/7zip/UI/FileManager/wxFM.cpp	2026-12-11 00:47:44.472121068 +1100
+@@ -206,6 +206,7 @@
+ */
+ 
+ 	g_main_thread = pthread_self();
++	{ extern void InitWorkerEvents(); InitWorkerEvents(); }   // Glen's build: password asks before the window exists
+ 
+   { // define P7ZIP_HOME_DIR
+     extern void my_windows_split_path(const AString &p_path, AString &dir , AString &base);
+--- a/CPP/7zip/UI/GUI/wxGUI.cpp	2015-06-23 07:20:38.000000000 +1000
++++ b/CPP/7zip/UI/GUI/wxGUI.cpp	2026-12-11 00:47:51.197803278 +1100
+@@ -529,6 +529,7 @@
+ 	
+ 	
+ 	g_main_thread = pthread_self();
++	{ extern void InitWorkerEvents(); InitWorkerEvents(); }   // Glen's build
+ 
+   { // define P7ZIP_HOME_DIR
+     extern void my_windows_split_path(const AString &p_path, AString &dir , AString &base);

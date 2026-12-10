@@ -1,0 +1,48 @@
+#!/bin/sh
+# 7zip-action - what the Dolphin right-click menu runs (Glen's 7-Zip for Linux).
+#   7zip-action open    FILE          open an archive in the 7-Zip File Manager
+#   7zip-action add     FILE...       "Add to archive..." dialog, named after the first file
+#   7zip-action here    ARCHIVE...    extract here
+#   7zip-action folder  ARCHIVE...    extract each into a folder named after it
+#   7zip-action extract ARCHIVE...    "Extract files..." dialog
+#   7zip-action test    ARCHIVE...    test the archive(s)
+LIB="$HOME/.local/opt/7zip-gui"
+export GDK_BACKEND="${GDK_BACKEND:-x11}"
+cmd="$1"; shift
+if [ $# -eq 0 ]; then
+  [ "$cmd" = open ] && exec "$LIB/7zFM" "$HOME"   # menu launcher with no file: open your home folder
+  exit 0
+fi
+
+case "$cmd" in
+  open)
+    exec "$LIB/7zFM" "$1" ;;
+  add)
+    first="$1"
+    dir=$(dirname -- "$first")
+    base=$(basename -- "${first%/}")
+    if [ $# -gt 1 ]; then base=$(basename -- "$dir"); fi
+    case "$base" in ""|/|.) base="archive" ;; esac
+    cd "$dir" || exit 1
+    exec "$LIB/7zG" a -ad -- "$dir/$base.7z" "$@" ;;
+  here)
+    for a in "$@"; do
+      "$LIB/7zG" x -o"$(dirname -- "$a")" -- "$a"
+    done ;;
+  folder)
+    for a in "$@"; do
+      name=$(basename -- "$a")
+      # drop the archive ending(s): .7z .zip .rar .tar.gz .7z.001 ...
+      name=$(printf '%s' "$name" | sed -E 's/\.(7z|zip|rar|tar|gz|tgz|bz2|tbz2?|xz|txz|zst|tzst|iso|wim|cab|arj|lzh|lzma|z|cpio|rpm|deb|dmg|vhd|vhdx|vmdk|img)(\.[0-9]{3})?$//I; s/\.(tar)$//I; s/\.(part0*1|[0-9]{3})$//I')
+      [ -n "$name" ] || name="extracted"
+      "$LIB/7zG" x -o"$(dirname -- "$a")/$name" -- "$a"
+    done ;;
+  extract)
+    for a in "$@"; do
+      "$LIB/7zG" x -ad -o"$(dirname -- "$a")" -- "$a"
+    done ;;
+  test)
+    exec "$LIB/7zG" t -- "$@" ;;
+  *)
+    echo "unknown action: $cmd" >&2; exit 2 ;;
+esac
