@@ -1,0 +1,48 @@
+diff --git a/extensions/browser/manifest_v2_handler.cc b/extensions/browser/manifest_v2_handler.cc
+index 5841d3dfbc..78df46569d 100644
+--- a/extensions/browser/manifest_v2_handler.cc
++++ b/extensions/browser/manifest_v2_handler.cc
+@@ -109,12 +109,10 @@ bool ManifestV2HandlerFactory::ServiceIsCreatedWithBrowserContext() const {
+ 
+ // Returns true if legacy extensions should be disabled.
+ bool ShouldDisableLegacyExtensions() {
+-  if (g_allow_mv2_for_testing) {
+-    // We allow legacy MV2 extensions for testing purposes.
+-    return false;
+-  }
+-
+-  return true;
++  // Third Moon: Manifest V2 extensions (e.g. the full uBlock Origin) stay
++  // fully supported in this browser.
++  (void)g_allow_mv2_for_testing;
++  return false;
+ }
+ 
+ }  // namespace
+diff --git a/extensions/browser/manifest_v2_util.cc b/extensions/browser/manifest_v2_util.cc
+index 08d7786b3b..aa0440339e 100644
+--- a/extensions/browser/manifest_v2_util.cc
++++ b/extensions/browser/manifest_v2_util.cc
+@@ -21,7 +21,8 @@ bool IsExtensionAffected(int manifest_version,
+                          Manifest::Type manifest_type,
+                          mojom::ManifestLocation manifest_location) {
+   // Only extensions < MV3.
+-  if (manifest_version >= 3) {
++  // Third Moon: no extension is treated as affected by the MV2 phase-out.
++  if (manifest_version >= 2) {
+     return false;
+   }
+ 
+diff --git a/extensions/common/extension.cc b/extensions/common/extension.cc
+index 28a3cac375..871bab19cd 100644
+--- a/extensions/common/extension.cc
++++ b/extensions/common/extension.cc
+@@ -101,7 +101,7 @@ bool IsManifestSupported(int manifest_version,
+     // MV2 is deprecated.
+     if (type == Manifest::Type::kExtension && manifest_version == 2 &&
+         Manifest::IsUnpackedLocation(location)) {
+-      *warning = errors::kManifestV2IsDeprecatedWarning;
++      // Third Moon: MV2 is supported here, so no deprecation warning.
+     }
+     return true;
+   }
