@@ -25,9 +25,17 @@ import db2, m2glb
 
 # ------------------------------------------------------------------ files
 class Files:
-    def __init__(self, cache=os.path.join(HERE, 'files')):
+    def __init__(self, cache=os.path.join(HERE, 'files'), local_first=True):
         self.cache = cache; os.makedirs(cache, exist_ok=True)
-        self._online = None
+        self._online = None; self._local = None; self.local_first = local_first
+    def local(self):
+        if self._local is None:
+            try:
+                from casc import Casc
+                self._local = Casc()
+            except Exception:
+                self._local = False
+        return self._local
     def online(self):
         if self._online is None:
             from casc_online import CascOnline
@@ -37,7 +45,11 @@ class Files:
         if not fid: return None
         p = os.path.join(self.cache, str(fid))
         if os.path.exists(p): return open(p, 'rb').read()
-        d = self.online().read(int(fid))     # retail data matches the retail tables
+        d = None
+        if self.local_first and self.local():
+            d = self.local().read(int(fid))   # Glen's WoW Forever install: instant
+        if d is None:
+            d = self.online().read(int(fid))  # Blizzard's CDN (retail)
         if d is None: return None
         open(p, 'wb').write(d); return d
     def image(self, fid):
@@ -68,7 +80,7 @@ TABLES = ['creature', 'creaturedisplayinfo', 'creaturedisplayinfoextra', 'creatu
           'npcmodelitemslotdisplayinfo', 'chrcustomizationelement', 'chrcustomizationgeoset', 'chrcustomizationmaterial',
           'chrcustomizationskinnedmodel', 'chrmodeltexturelayer', 'charcomponenttexturesections', 'chrmodel', 'texturefiledata',
           'itemdisplayinfo', 'itemdisplayinfomaterialres', 'modelfiledata', 'componentmodelfiledata', 'componenttexturefiledata',
-          'helmetgeosetdata']
+          'helmetgeosetdata', 'creaturedisplayinfogeosetdata']
 
 class DB:
     def __init__(self, folder=os.path.join(HERE, 'db2')):
@@ -128,7 +140,9 @@ def resolve(db, display_id):
     for rid, row, r in db.t['chrmodel'].rows():
         d = db.row('creaturedisplayinfo', row[4])
         if d and db.row('creaturemodeldata', d[1]) and db.row('creaturemodeldata', d[1])[2] == body_fid:
-            R['layout'] = row[6]; R['chrmodel'] = rid; break
+            # the texture layout column; older bodies (goblin, gnome) only fill the real layout column
+            lay_ok = {x[0] for _, x, _r in db.t['charcomponenttexturesections'].rows()}
+            R['layout'] = row[6] if row[6] in lay_ok and row[6] else row[5]; R['chrmodel'] = rid; break
     # --- customization choices
     choices = [row[1] for _, row in db.by_rel('creaturedisplayinfooption').get(extra_id, [])]
     R['choices'] = choices
@@ -348,9 +362,24 @@ def default_show(ids, chosen, sizes=None):
         elif var == 1: show.add(g)
     return show
 
-def build(display_id, out, mixamo=False, anims=True, workdir=None, name=None):
-    db, F = DB(), Files()
+def creature_show(db, display_id, ids, hide=(), force=()):
+    """Creature geosets: CreatureDisplayInfoGeosetData gives (group index, variant), group = index + 1; groups it
+    doesn't list keep their *01 variant. hide = groups to switch off, force = geoset ids to switch on."""
+    chosen = {row[0] + 1: row[1] for _, row in db.by_rel('creaturedisplayinfogeosetdata').get(display_id, [])}
+    show = set()
+    for g in ids:
+        grp, var = divmod(g, 100)
+        if grp in hide: continue
+        if g == 0 or (grp in chosen and chosen[grp] == var) or (grp not in chosen and var == 1): show.add(g)
+    for g in force:
+        show = {x for x in show if x // 100 != g // 100} | {g}
+    return show
+
+def build(display_id, out, mixamo=False, anims=True, workdir=None, name=None, tex_override=None, hide_groups=(), force_geosets=()):
+    db, F = DB(), Files(local_first=False)   # characters follow the retail tables, so retail files
     R = resolve(db, display_id)
+    if tex_override:
+        R['creature_tex'] = [t if t else (R['creature_tex'][k] if k < len(R['creature_tex']) else 0) for k, t in enumerate(tex_override)]
     name = name or os.path.splitext(os.path.basename(out))[0]
     work = workdir or os.path.join(HERE, 'build', name); os.makedirs(work, exist_ok=True)
     body_path = F.path(R['body_fid']); Mb = m2glb.M2(body_path, F.get); Mb.fid = R['body_fid']
@@ -359,8 +388,11 @@ def build(display_id, out, mixamo=False, anims=True, workdir=None, name=None):
     if not R['extra']:
         texmap = {('fid', f): F.path(f) and _png(F, f, work) for f in Mb.txid if f}
         for k, f in enumerate(R['creature_tex'][:3]):
-            texmap[('type', 11 + k)] = _png(F, f, work)
-        parts += m2_parts(Mb, skin, None, texmap, name='body')
+            if f: texmap[('type', 11 + k)] = _png(F, f, work)
+        _, _, subs, _ = m2glb.skin_sections(skin)
+        show = creature_show(db, display_id, sorted({s['id'] for s in subs}), hide_groups, force_geosets)
+        R['shown'] = sorted(show)
+        parts += m2_parts(Mb, skin, show, texmap, name='body')
     else:
         geo = apply_items(R)
         # body-texture pieces from the outfit
@@ -413,6 +445,7 @@ def build(display_id, out, mixamo=False, anims=True, workdir=None, name=None):
     return R
 
 def _png(F, fid, work):
+    if isinstance(fid, str): return fid          # a painted texture file given with --tex
     p = os.path.join(work, f'{fid}.png')
     if not os.path.exists(p):
         im = F.image(fid)
@@ -486,10 +519,17 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('kind', choices=['npc', 'display']); ap.add_argument('id', type=int); ap.add_argument('out')
     ap.add_argument('--mixamo', action='store_true'); ap.add_argument('--no-anims', action='store_true')
+    ap.add_argument('--tex', help='creatures: replace skin textures by file ID or PNG path, e.g. 0,my_skin.png,6937833 (0 = keep)')
+    ap.add_argument('--hide', default='', help='creatures: geoset groups to switch off, e.g. 3')
+    ap.add_argument('--show', default='', help='creatures: geosets to switch on, e.g. 102,601')
     a = ap.parse_args()
     if a.kind == 'npc':
         displays, nm = npc_display(a.id); print('NPC', a.id, nm, 'displays', displays); did = displays[0]
     else:
         did = a.id
-    R = build(did, a.out, mixamo=a.mixamo, anims=not a.no_anims)
+    ints = lambda s: [int(x) for x in s.split(',') if x.strip()]
+    texs = [(int(x) if x.strip().isdigit() else os.path.abspath(x.strip())) for x in a.tex.split(',')] if a.tex else None
+    R = build(did, a.out, mixamo=a.mixamo, anims=not a.no_anims, tex_override=texs,
+              hide_groups=ints(a.hide), force_geosets=ints(a.show))
+    if R.get('shown'): print('shown', R['shown'])
     print('choices', R.get('choices')); print('geosets', R.get('geosets')); print('items', [(i['slot'], i['display']) for i in R['items']])

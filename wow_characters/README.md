@@ -51,3 +51,15 @@ gives a quick front/side check render (flat colours, no lighting).
 - Hair choices that are collections models in newer races go through `skinned` - lightly tested.
 - The CDN reader downloads whole archive bundles (cache grows to several GB in `cdn_cache/`), but each file is
   then cached in `files/` so rebuilds don't touch the network.
+
+## World sets (Dec 2026 additions)
+Same folder, same CASC setup (local install first, Blizzard CDN as fallback).
+- `wowworld.py wmo FID out.glb` - one building (WMO) with its doodads, as a static glb.
+- `wowworld.py area MAP X Y R out.glb` - a square of a map around WoW world X,Y (radius R yards): terrain (minimap
+  textured), every building and doodad placed there. The glb's `asset.extras.origin` records where it was centred.
+  `--local DIR` prefers loose .adt files from DIR (e.g. a Hillsbrad-past map pulled from an older build).
+- `scan_map.py MAP` - lists every building placed on a map (name, world x y z) into `sets/MAP_wmos.json` - for finding places.
+- `setview.py set.glb out.png plan|eye ...` - quick plan view with coordinates, or a view from a point, to choose stages.
+- `ground.py set.glb WX WY ...` - floor/terrain heights at a WoW world spot inside a set glb.
+- wowchar: goblin/gnome-style bodies (old ChrModel rows) now find their texture layout.
+First used for Lord of the Clans: Durnholde, Kargath, Frostwolf, Aerie Peak, Altar of Storms, Blackrock, Grim Batol.
