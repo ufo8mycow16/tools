@@ -18,7 +18,7 @@ Everything else runs here.
 Gotchas: item textures (type 2) aren't in the model - look them up per item. Old palette BLPs: Pillow
 gets them wrong, blp.py does them. Commit of requests.txt sometimes didn't land when reusing the
 same staged path - use a fresh staged file name and force=true.
-TODO: skeleton + animations to glb, character assembly (geosets, skin compositing, attachments), hair.
+Skeleton + animations to glb and full character assembly now live in `../wow_characters/` (Dec 2026).
 
 After WoW patches: encoding + root are stale. Read the active build key from `.build.info`, stage
 `Data/config/xx/yy/<buildkey>`, `casc.parse_config` -> fetch `encoding` (ekey 2nd value) first, decode,
