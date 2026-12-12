@@ -34,7 +34,9 @@ def notify(a):
     if a.get("phone"):
         dev = _phone_id()
         if not dev:
-            done.append("phone FAILED: no phone reachable through KDE Connect")
+            seen = (_run(["kdeconnect-cli", "-l", "--id-name-only"]).stdout or "").strip()
+            done.append("phone FAILED: " + ("KDE Connect can see %s but it isn't paired - pair it in KDE Connect" % seen.split(" ", 1)[-1]
+                                            if seen else "no phone reachable through KDE Connect"))
         else:
             r = _run(["kdeconnect-cli", "-d", dev, "--ping-msg", "%s: %s" % (title, msg)])
             done.append("phone" if r.returncode == 0 else "phone FAILED: " + (r.stderr or "").strip())
