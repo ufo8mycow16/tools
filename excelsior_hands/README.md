@@ -17,3 +17,19 @@ Original hands (Dec 7): run_command, screenshot, click, move_mouse, type_text, p
 Install on the laptop: put `hands_extra.py` next to `hands.py`, run `python3 add_extras.py` (hooks it in, keeps
 `hands.py.before-extras`), then restart the Claude app. Needs `wl-clipboard` and `tesseract-ocr`.
 Test without restarting: pipe JSON-RPC lines into `python3 hands.py`.
+
+`hands_more.py` (Dec 13, round 2), hooked in by `add_more.py`:
+- **phone_status / phone_notifications / phone_texts / phone_send_text / phone_send_file / phone_ring** - KDE Connect over D-Bus
+  (PyGObject); Glen's phone is the Pixel 10 Pro Fold (paired 13 Dec). "Jarvis" in KDE Connect is his MSI Katana, not a phone.
+- **media** - playerctl (MPRIS) + wpctl system volume
+- **wait_for_text** - OCR polling
+- **speak** - Gemma's Chatterbox service (Tiffany's voice) on 127.0.0.1:7870 (`~/AI/gemma-voice/tts_service.py`), spd-say backup
+- **record_screen** - Spectacle's own recorder wouldn't save from the background, so: fast screenshots (~2/s) stitched by ffmpeg
+  into ~/Videos/Claude recordings/*.mp4
+
+## Windows (`hands_win.py`)
+Same tool names on the Windows side of the laptop. ctypes SendInput for mouse/keys, EnumWindows for windows,
+PowerShell 5.1 + WinRT for screenshots, OCR (Windows.Media.Ocr), toasts, speech (System.Speech) and what's-playing
+(GlobalSystemMediaTransportControls). ffmpeg from Topaz Video AI for recordings. Phone tools need KDE Connect for Windows.
+Installed from Linux with `python3 install_windows_from_linux.py` (copies to C:\Users\Glen\excelsior-hands, registers in
+the MSIX Claude app's settings at AppData\Local\Claude-Data\claude_*\claude_desktop_config.json, Python 3.12).
