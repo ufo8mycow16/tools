@@ -68,3 +68,15 @@ Same folder, same CASC setup (local install first, Blizzard CDN as fallback).
   (SOURCES maps each speaker to WoW sound folders); name folders to make just those.
 - wowchar: goblin/gnome-style bodies (old ChrModel rows) now find their texture layout.
 First used for Lord of the Clans: Durnholde, Kargath, Frostwolf, Aerie Peak, Altar of Storms, Blackrock, Grim Batol.
+
+### 13 Dec 2026 - whole surroundings, holes, lining up
+- `area` with a radius over a tile (533 yd) now loads every tile in between (it used to sample only the corners and
+  centre, leaving a missing strip of ground). Durnholde with all of Old Hillsbrad: `area hillsbradpast 2153 134 600`.
+- Terrain honours WoW's ground holes (low-res and high-res MCNK holes), so cellars aren't cut through by hillside.
+- `CUT_BOX` env: no ground at all inside one building's footprint (R, t from align_rigid.py, min/max in its own x/z) -
+  for a building whose cellar sits under the hill (Durnholde Keep's basement, the cell).
+- `align_glb.py A B` - how far B's origin is from A's (identical meshes) - a rebuilt set lined up with the old one,
+  then `shift_glb.py in out x y z` wraps it in a moved node, so everything placed on the old set stays put.
+- `align_rigid.py A B` - rotation + move of a building built on its own (B) inside an area build (A) - so rooms staged
+  on the building can be moved into the whole map: new stage = R*stage + t, new yaw = old yaw - yaw_deg.
+- `m2static.py FID out.glb` - one doodad (M2) as a static glb (e.g. human jail door 194923 for a cell).

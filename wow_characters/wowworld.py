@@ -193,12 +193,21 @@ def adt_files(F, mapname, tx, ty, local_dir=None):
             out[suf] = F.get(fid) if fid else None
     return out
 
+# CUT_BOX='{"R": 3x3, "t": [x,y,z], "min": [x,z], "max": [x,z]}': a building (R, t from align_rigid.py) whose
+# footprint gets no ground, so its cellars aren't cut through by the hillside.
+CUT = None
+if os.environ.get('CUT_BOX'):
+    _c = json.loads(os.environ['CUT_BOX'])
+    CUT = {'R': np.array(_c['R']), 't': np.array(_c['t']), 'min': _c['min'], 'max': _c['max']}
+
+
 def terrain_meshes(F, T, mapname, cx, cy, radius, local_dir=None):
     """Heightfield chunks of the ADT tiles around world (cx, cy), textured with the map's minimap image."""
     meshes = []
     tiles = set()
-    for dx in (-radius, 0, radius):
-        for dy in (-radius, 0, radius):
+    steps = [-radius + k * (TILE / 2.0) for k in range(int(2 * radius / (TILE / 2.0)) + 1)] + [radius]   # every tile, not just the corners
+    for dx in steps:
+        for dy in steps:
             tx = int((MAPMID - (cy + dy)) // TILE); ty = int((MAPMID - (cx + dx)) // TILE)
             tiles.add((tx, ty))
     for tx, ty in sorted(tiles):
@@ -231,12 +240,30 @@ def terrain_meshes(F, T, mapname, cx, cy, radius, local_dir=None):
             verts = np.array(verts); uvs = np.array(uvs, np.float32)
             def oi(r, c): return r * 17 + c        # outer index (row r of 9, col c)
             def ii(r, c): return r * 17 + 9 + c    # inner index
+            # holes in the ground (where a building's cellar goes down into the hill): skip those squares
+            flags = struct.unpack_from('<I', d, o)[0]
+            if flags & 0x10000:
+                hb = d[o + 0x14:o + 0x1C]
+                hole = lambda r, c: bool(hb[r] >> c & 1)
+            else:
+                hl = struct.unpack_from('<H', d, o + 0x3C)[0]
+                hole = lambda r, c: bool(hl >> ((r // 2) * 4 + (c // 2)) & 1)
             tri = []
             for r in range(8):
                 for c in range(8):
+                    if hole(r, c): continue
                     a, b, cc, dd, m = oi(r, c), oi(r, c+1), oi(r+1, c), oi(r+1, c+1), ii(r, c)
                     tri += [(a, b, m), (b, dd, m), (dd, cc, m), (cc, a, m)]
+            if not tri: continue
             tri = np.array(tri, np.int64)
+            if CUT is not None:
+                # no ground inside a building's footprint (its cellars go down into the hill) - CUT_BOX env
+                raw = verts - np.array(world_to_g(cx, cy, 0))
+                cen = raw[tri].mean(1) - CUT['t']
+                k = cen @ CUT['R']            # into the building's own axes (R orthonormal: R^T x)
+                inside = (k[:, 0] > CUT['min'][0]) & (k[:, 0] < CUT['max'][0]) & (k[:, 2] > CUT['min'][1]) & (k[:, 2] < CUT['max'][1])
+                tri = tri[~inside]
+                if len(tri) == 0: continue
             # normals from geometry
             N = np.zeros_like(verts)
             fn = np.cross(verts[tri[:, 1]] - verts[tri[:, 0]], verts[tri[:, 2]] - verts[tri[:, 0]])
