@@ -35,6 +35,12 @@ class M2:
         self.seq_src, self.seq_off = self, 0x1C
         self.att_src, self.att_off = self, 0xF0
         self.skid = struct.unpack_from('<I', m, ch['SKID'][0])[0] if 'SKID' in ch else 0
+        self.afid = {}
+        if 'AFID' in ch:
+            o, n = ch['AFID']
+            for k in range(n // 8):
+                aid, sub, fid = struct.unpack_from('<HHI', m, o + 8*k)
+                if fid: self.afid[(aid, sub)] = fid
         if self.skid and get_file:
             self.load_skel(get_file)
     def load_skel(self, get_file, fid=None):
@@ -47,6 +53,11 @@ class M2:
         if 'SKB1' in ch: self.bone_src, self.bone_off = buf('SKB1'), 0
         if 'SKS1' in ch: self.seq_src, self.seq_off = buf('SKS1'), 8   # global loops first, then sequences
         if 'SKA1' in ch: self.att_src, self.att_off = buf('SKA1'), 0
+        if 'AFID' in ch:   # external .anim files: (animation id, variation) -> file ID
+            o, n = ch['AFID']
+            for k in range(n // 8):
+                aid, sub, fid = struct.unpack_from('<HHI', sk, o + 8*k)
+                if fid: self.afid[(aid, sub)] = fid
     def arr(self, off): return struct.unpack_from('<II', self.d, off)
     def sequences(self):
         n, o = self.seq_src.arr(self.seq_off)
@@ -62,13 +73,27 @@ class M2:
         n, o = self.arr(off); return list(struct.unpack_from('<%dH' % n, self.d, o)) if n else []
     def materials(self):
         n, o = self.arr(0x70); return [struct.unpack_from('<HH', self.d, o + 4*i) for i in range(n)]
-    def track(self, off, kind, seq, src=None):
+    def anim_data(self, anim_id, sub, get_file):
+        """The data block of an external .anim file (bone tracks), or None."""
+        fid = self.afid.get((anim_id, sub))
+        if not fid: return None
+        a = get_file(fid)
+        if not a: return None
+        if a[:4] in (b'AFM2', b'AFSA', b'AFSB'):
+            ch = chunks(a)
+            tag = 'AFSB' if 'AFSB' in ch else 'AFM2'
+            if tag not in ch: return None
+            o, n = ch[tag]; return _Buf(a[o:o+n])
+        return _Buf(a)    # old style: the whole file is the data
+    def track(self, off, kind, seq, src=None, data=None):
         S = src or self.bone_src
+        D = data or S
         interp, gseq = struct.unpack_from('<Hh', S.d, off)
         nt, ot = S.arr(off+4); nv, ov = S.arr(off+12)
         if gseq >= 0 or seq >= nt: return None, None
         cnt, o = S.arr(ot + 8*seq); vc, vo = S.arr(ov + 8*seq)
-        if cnt == 0 or vc == 0 or o + 4*cnt > len(S.d): return None, None
+        if cnt == 0 or vc == 0 or o + 4*cnt > len(D.d): return None, None
+        S = D
         times = np.frombuffer(S.d, '<u4', cnt, o).astype(np.float32) / 1000.0
         if kind == 'q':
             raw = np.frombuffer(S.d, '<i2', vc*4, vo).reshape(-1, 4).astype(np.float32)

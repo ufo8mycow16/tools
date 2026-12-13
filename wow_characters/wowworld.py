@@ -45,6 +45,21 @@ class Mesh:
     def __init__(self, P, N, UV, tri, tex, alpha=False, name='m'):
         self.P, self.N, self.UV, self.tri, self.tex, self.alpha, self.name = P, N, UV, tri, tex, alpha, name
 
+# Real-ESRGAN (Glen's /opt/realesrgan, on the RTX card): WoW's 256-pixel set textures x4 before they go in, cached
+# per file ID in upscaled/. Turn off with WOW_NO_UPSCALE=1.
+UPSCALE = os.environ.get('WOW_NO_UPSCALE') != '1' and os.path.exists('/opt/realesrgan/realesrgan-ncnn-vulkan')
+def upscale(fid, im):
+    import subprocess, tempfile
+    cache = os.path.join(HERE, 'upscaled'); os.makedirs(cache, exist_ok=True)
+    out = os.path.join(cache, f'{fid}.png')
+    if not os.path.exists(out):
+        with tempfile.TemporaryDirectory() as td:
+            src = os.path.join(td, 'in.png'); im.save(src)
+            subprocess.run(['/opt/realesrgan/realesrgan-ncnn-vulkan', '-g', '1', '-i', src, '-o', out, '-f', 'png',
+                            '-n', 'realesrgan-x4plus', '-m', '/opt/realesrgan/models'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try: return Image.open(out).convert('RGBA')
+    except Exception: return im
+
 class Texs:
     """file ID -> embedded image index, downsized and JPEG'd unless it has alpha."""
     def __init__(self, F, maxsize=1024): self.F = F; self.cache = {}; self.maxsize = maxsize
@@ -54,12 +69,14 @@ class Texs:
         if d is None: self.cache[fid] = None; return None
         try: im = decode_blp(d)
         except Exception: self.cache[fid] = None; return None
-        if max(im.size) > self.maxsize: im.thumbnail((self.maxsize, self.maxsize))
+        if UPSCALE and max(im.size) <= 512:
+            im = upscale(fid, im)
+        if max(im.size) > self.maxsize: im.thumbnail((self.maxsize, self.maxsize), Image.LANCZOS)
         a = np.asarray(im)[..., 3]
         alpha = bool((a < 250).mean() > 0.01)
         buf = io.BytesIO()
         if alpha: im.save(buf, 'PNG'); mime = 'image/png'
-        else: im.convert('RGB').save(buf, 'JPEG', quality=88); mime = 'image/jpeg'
+        else: im.convert('RGB').save(buf, 'JPEG', quality=95); mime = 'image/jpeg'
         self.cache[fid] = (buf.getvalue(), mime, alpha); return self.cache[fid]
 
 # ------------------------------------------------------------------ WMO
@@ -193,8 +210,7 @@ def adt_files(F, mapname, tx, ty, local_dir=None):
             out[suf] = F.get(fid) if fid else None
     return out
 
-# CUT_BOX='{"R": 3x3, "t": [x,y,z], "min": [x,z], "max": [x,z]}': a building (R, t from align_rigid.py) whose
-# footprint gets no ground, so its cellars aren't cut through by the hillside.
+CUTS = []
 CUT = None
 if os.environ.get('CUT_BOX'):
     _c = json.loads(os.environ['CUT_BOX'])
@@ -264,6 +280,12 @@ def terrain_meshes(F, T, mapname, cx, cy, radius, local_dir=None):
                 inside = (k[:, 0] > CUT['min'][0]) & (k[:, 0] < CUT['max'][0]) & (k[:, 2] > CUT['min'][1]) & (k[:, 2] < CUT['max'][1])
                 tri = tri[~inside]
                 if len(tri) == 0: continue
+            for cut in CUTS:
+                cen = verts[tri].mean(1)
+                loc = cen @ cut['Minv'][:3, :3].T + cut['Minv'][:3, 3]
+                inside = (loc[:, 0] > cut['lo'][0]) & (loc[:, 0] < cut['hi'][0]) & (loc[:, 2] > cut['lo'][2]) & (loc[:, 2] < cut['hi'][2])
+                tri = tri[~inside]
+            if len(tri) == 0: continue
             # normals from geometry
             N = np.zeros_like(verts)
             fn = np.cross(verts[tri[:, 1]] - verts[tri[:, 0]], verts[tri[:, 2]] - verts[tri[:, 0]])
@@ -383,7 +405,7 @@ def write_glb(meshes, T, out, origin=np.zeros(3), markers=None, max_tris=None):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('cmd'); ap.add_argument('args', nargs='*')
     ap.add_argument('--set', type=int, default=0); ap.add_argument('--no-doodads', action='store_true')
-    ap.add_argument('--no-terrain', action='store_true'); ap.add_argument('--local', default=None, help='folder of loose .adt tiles to prefer over the game files')
+    ap.add_argument('--no-terrain', action='store_true'); ap.add_argument('--local', default=os.path.join(HERE, 'durnholde', 'maps'))
     a = ap.parse_args(); F = Files(); T = Texs(F); T.F = F
     if a.cmd == 'wmo':
         ms = wmo_meshes(F, T, int(a.args[0]), a.set, not a.no_doodads)
@@ -394,8 +416,30 @@ if __name__ == '__main__':
         print(len(w), 'wmos', len(m), 'm2')
     elif a.cmd == 'area':
         mapname, cx, cy, r, out = a.args[0], float(a.args[1]), float(a.args[2]), float(a.args[3]), a.args[4]
-        ms = [] if a.no_terrain else terrain_meshes(F, T, mapname, cx, cy, r, a.local)
         w, m = placements(F, mapname, a.local, near=(cx, cy, r))
+        # CUT_WMO=fid[,fid]: no ground inside those buildings' own boxes (their cellars go down into the hill) - the
+        # building's exact footprint, so the ground right outside its walls stays
+        for cf in [int(v) for v in os.environ.get('CUT_WMO', '').split(',') if v]:
+            for pl in w:
+                if pl['fid'] != cf: continue
+                root = F.get(cf); C = {t_: (o_, n_) for t_, o_, n_ in chunks(root)}
+                # only under its INDOOR rooms (each group's own box), not the whole building's box - that took
+                # the ground out round the outside of the walls too (black gaps)
+                gfids = list(struct.unpack_from('<%dI' % (C['GFID'][1] // 4), root, C['GFID'][0])) if 'GFID' in C else []
+                Minv = np.linalg.inv(placed_matrix(pl))
+                for gf in gfids:
+                    gd = F.get(gf) if gf else None
+                    if gd is None: continue
+                    top = {t_: (o_, n_) for t_, o_, n_ in chunks(gd)}
+                    if 'MOGP' not in top: continue
+                    mo = top['MOGP'][0]
+                    flags = struct.unpack_from('<I', gd, mo + 8)[0]
+                    if not flags & 0x2000: continue          # outdoor group
+                    bb = np.array(struct.unpack_from('<6f', gd, mo + 12)).reshape(2, 3)
+                    corners = np.array([[x_, y_, z_] for x_ in bb[:, 0] for y_ in bb[:, 1] for z_ in bb[:, 2]]) @ L2G.T
+                    CUTS.append(dict(Minv=Minv, lo=corners.min(0) + 0.2, hi=corners.max(0) - 0.2))
+                print('cut ground under wmo', cf, 'indoor rooms', len(CUTS))
+        ms = [] if a.no_terrain else terrain_meshes(F, T, mapname, cx, cy, r, a.local)
         for pl in w:
             M = placed_matrix(pl); wp = M[:3, 3]
             g = world_to_g(cx, cy, 0)

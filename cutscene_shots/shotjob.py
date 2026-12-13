@@ -6,7 +6,7 @@ plan.png (cast labelled), and sheet.jpg with them all.
 import sys, json, os, subprocess, math
 from PIL import Image, ImageDraw, ImageFont
 
-GAME = os.environ.get("LOTC_GAME", "/run/media/glend/40D01413D0141230/Users/Glen/Documents/Third Moon/Lord of the Clans")
+GAME = "/run/media/glend/40D01413D0141230/Users/Glen/Documents/Third Moon/Lord of the Clans"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHAR_SCALE = 1.70 / 1.80
 BAR = 0.09
@@ -34,7 +34,7 @@ room = sc.get("room", "")
 if room == "prev":
     room = sc.get("_preview_room", "r001")
 info = dict(sets[room])
-if os.environ.get("SJ_MODEL"):     # try a scene in another set build first: SJ_MODEL=path SJ_STAGE='[x,y,z]' SJ_YAW=deg
+if os.environ.get("SJ_MODEL"):
     info["model"] = os.environ["SJ_MODEL"]; info["stage"] = json.loads(os.environ["SJ_STAGE"]); info["yaw"] = float(os.environ["SJ_YAW"])
 s = float(info.get("scale", sets.get("_set_scale", 1.0)))
 yaw = float(sc.get("yaw", info.get("yaw", 0.0)))
@@ -106,7 +106,8 @@ for name, sh in (sc.get("shots") or {}).items():
 
 out = os.path.join(HERE, "direct", "%s_%d" % (page, scene_i))
 os.makedirs(out, exist_ok=True)
-job = {"set": {"glb": res(info["model"]), "scale": s, "yaw": yaw, "offset": offset}, "figures": figs, "shots": shots,
+job = {"set": {"glb": res(info["model"]), "scale": s, "yaw": yaw, "offset": offset,
+               "objects": [{"glb": res(o["model"]), "pos": o["pos"], "yaw": o.get("yaw", 0)} for o in info.get("objects", [])]}, "figures": figs, "shots": shots,
        "plan": {"half": float(args[args.index("--half") + 1]) if "--half" in args else float(sc.get("_plan_half", 9.0)),
                 "cut": float(args[args.index("--cut") + 1]) if "--cut" in args else float(sc.get("_plan_cut", 3.0))} if want_plan else None,
        "out": out, "width": 960, "height": 540, "outdoor": bool(info.get("outdoor", False))}

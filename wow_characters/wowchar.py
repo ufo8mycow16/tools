@@ -168,6 +168,8 @@ def resolve(db, display_id):
                 fids = db.tex_files(m[1])
                 if L and fids:
                     R['layers'].append(dict(L, fid=fids[0], target=m[0]))
+                elif m[0] == 25 and fids:
+                    R['eye_tex'] = fids[0]     # the eyeballs' own picture (both eyes side by side), read through uv set 1
     # --- outfit
     for _, (idi_id, npc_slot) in db.by_rel('npcmodelitemslotdisplayinfo').get(extra_id, []):
         R['items'].append(item_recipe(db, idi_id, NPC_SLOT.get(npc_slot, npc_slot), R['race'], R['sex']))
@@ -289,13 +291,13 @@ class Part:
     def __init__(self, P, N, UV, J, W, tri, png, alpha=False, name='part'):
         self.P, self.N, self.UV, self.J, self.W, self.tri, self.png, self.alpha, self.name = P, N, UV, J, W, tri, png, alpha, name
 
-def m2_parts(M, skinpath, show, texmap, bone_map=None, offset=None, rigid_bone=None, name='part'):
+def m2_parts(M, skinpath, show, texmap, bone_map=None, offset=None, rigid_bone=None, name='part', eye_uv2=False):
     """Parts of an M2 for the shown geosets. bone_map maps this model's bones to body joints; rigid_bone puts
     everything on one body joint at 'offset' (attached items)."""
     V = M.vertices(); vmap, idx, subs, batches = m2glb.skin_sections(skinpath)
     tex = M.textures(); tlook = M.u16list(0x80); mats = M.materials()
     lv = V[vmap]
-    P = m2glb.cv(lv['p']); N = m2glb.cv(lv['n']); UV = lv['uv'].astype(np.float32)
+    P = m2glb.cv(lv['p']); N = m2glb.cv(lv['n']); UV = lv['uv'].astype(np.float32); UV2 = lv['uv2'].astype(np.float32)
     Wt = lv['w'].astype(np.float32); Wt /= np.maximum(Wt.sum(1, keepdims=True), 1)
     J = lv['b'].astype(np.int64)
     if rigid_bone is not None:
@@ -313,12 +315,16 @@ def m2_parts(M, skinpath, show, texmap, bone_map=None, offset=None, rigid_bone=N
         png = texmap.get(key)
         if png is None: continue
         blend = mats[b['mat']][1] if b['mat'] < len(mats) else 0
-        groups.setdefault((png, blend >= 1), []).append(idx[sub['istart']:sub['istart'] + sub['icount']])
+        # HD eyeballs (texture type 19): their own eye picture (customization target 25) through uv set 1. Without one,
+        # the eye painted into the skin sheet (orc bases have it) through uv set 2 - never the whole skin sheet through
+        # set 1, which put a tiny face in the eyes or skin over them ('shut eyes')
+        eye = ttype == 19 and eye_uv2
+        groups.setdefault((png, blend >= 1, eye), []).append(idx[sub['istart']:sub['istart'] + sub['icount']])
     out = []
-    for (png, alpha), segs in groups.items():
+    for (png, alpha, eye), segs in groups.items():
         tri = np.concatenate(segs).astype(np.int64).reshape(-1, 3)[:, ::-1]
         used = np.unique(tri); remap = -np.ones(len(P), np.int64); remap[used] = np.arange(len(used))
-        out.append(Part(P[used], N[used], UV[used], J[used].astype(np.uint16), Wt[used], remap[tri].reshape(-1).astype(np.uint32), png, alpha, name))
+        out.append(Part(P[used], N[used], (UV2 if eye else UV)[used], J[used].astype(np.uint16), Wt[used], remap[tri].reshape(-1).astype(np.uint32), png, alpha, name))
     return out
 
 def attachments(M):
@@ -382,7 +388,7 @@ def build(display_id, out, mixamo=False, anims=True, workdir=None, name=None, te
         R['creature_tex'] = [t if t else (R['creature_tex'][k] if k < len(R['creature_tex']) else 0) for k, t in enumerate(tex_override)]
     name = name or os.path.splitext(os.path.basename(out))[0]
     work = workdir or os.path.join(HERE, 'build', name); os.makedirs(work, exist_ok=True)
-    body_path = F.path(R['body_fid']); Mb = m2glb.M2(body_path, F.get); Mb.fid = R['body_fid']
+    body_path = F.path(R['body_fid']); Mb = m2glb.M2(body_path, F.get); Mb.fid = R['body_fid']; Mb.get_file = F.get
     skin = skin_of(F, body_path)
     parts = []
     if not R['extra']:
@@ -412,9 +418,11 @@ def build(display_id, out, mixamo=False, anims=True, workdir=None, name=None, te
         for s in subs: sizes[s['id']] = sizes.get(s['id'], 0) + s['icount']
         show = {g for g in default_show(ids, geo, sizes) if g // 100 not in R['hide_groups'] or g == 0}
         texmap = {('type', 1): texs[1], ('type', 19): texs[1]}
+        eye_png = _png(F, R['eye_tex'], work) if R.get('eye_tex') else None
         if 6 in texs: texmap[('type', 6)] = texs[6]
         for t, p in texs.items(): texmap[('type', t)] = p
-        parts += m2_parts(Mb, skin, show, texmap, name='body')
+        if eye_png: texmap[('type', 19)] = eye_png
+        parts += m2_parts(Mb, skin, show, texmap, name='body', eye_uv2=not eye_png)
         att = attachments(Mb)
         # customization extra models (e.g. hair or beard pieces in some races)
         for s in R['skinned']:
@@ -453,11 +461,27 @@ def _png(F, fid, work):
         im.save(p)
     return p
 
+# WoW animation IDs (AnimationData) -> clip names the game's WowMotion asks for
+WOW_ANIMS = [(0, 'Stand'), (1, 'Death'), (4, 'Walk'), (5, 'Run'), (6, 'Dead'), (11, 'ShuffleLeft'), (12, 'ShuffleRight'),
+             (13, 'WalkBackwards'), (14, 'Stun'), (16, 'AttackUnarmed'), (17, 'Attack1H'), (18, 'Attack2H'),
+             (25, 'ReadyUnarmed'), (26, 'Ready1H'), (27, 'Ready2H'), (60, 'EmoteTalk'), (64, 'EmoteTalkExclamation'),
+             (65, 'EmoteTalkQuestion'), (66, 'EmoteBow'), (67, 'EmoteWave'), (68, 'EmoteCheer'), (70, 'EmoteLaugh'),
+             (73, 'EmoteRude'), (74, 'EmoteRoar'), (75, 'EmoteKneel'), (77, 'EmoteCry'), (79, 'EmoteBeg'),
+             (80, 'EmoteApplaud'), (81, 'EmoteShout'), (82, 'EmoteFlex'), (84, 'EmotePoint'), (96, 'SitGroundDown'),
+             (97, 'SitGround'), (98, 'SitGroundUp'), (113, 'EmoteSalute'), (114, 'KneelStart'), (115, 'KneelLoop'),
+             (116, 'KneelEnd'), (185, 'EmoteYes'), (186, 'EmoteNo')]
+
 def write_glb(Mb, parts, out, name, mixamo, anims):
+    import wowsmooth
     G = m2glb.GLB(); texcache = {}; prims = []
+    smooth = os.environ.get('WOW_NO_SMOOTH') != '1'
     for pt in parts:
+        # rounder shapes: one level of smoothing on solid parts (not cut-out cards like hair or the eyeballs)
+        if smooth and not pt.alpha and len(pt.P) >= 300:
+            pt.P, pt.N, pt.UV, pt.J, pt.W, pt.tri = wowsmooth.subdivide(pt.P, pt.N, pt.UV, pt.J, pt.W, pt.tri.reshape(-1, 3))
+            pt.tri = pt.tri.reshape(-1)
         if pt.png not in texcache:
-            mat = dict(name=os.path.basename(pt.png), pbrMetallicRoughness=dict(baseColorTexture=dict(index=G.image(pt.png)), metallicFactor=0.0, roughnessFactor=0.85), doubleSided=True)
+            mat = dict(name=os.path.basename(pt.png), pbrMetallicRoughness=dict(baseColorTexture=dict(index=G.image(wowsmooth.upscale_png(pt.png))), metallicFactor=0.0, roughnessFactor=0.85), doubleSided=True)
             G.j['materials'].append(mat); texcache[pt.png] = len(G.j['materials']) - 1
         mi = texcache[pt.png]
         if pt.alpha: G.j['materials'][mi]['alphaMode'] = 'MASK'; G.j['materials'][mi]['alphaCutoff'] = 0.5
@@ -485,9 +509,15 @@ def write_glb(Mb, parts, out, name, mixamo, anims):
     G.j['scenes'][0]['nodes'] = [an]
     if anims:
         seqs = Mb.sequences()
-        for anim_id, aname in ((0, 'Stand'), (4, 'Walk')):
-            si = next((i for i, s in enumerate(seqs) if s[0] == anim_id and s[1] == 0 and s[4] & 0x20), None)
+        speeds = {}
+        for anim_id, aname in WOW_ANIMS:
+            si = next((i for i, s in enumerate(seqs) if s[0] == anim_id and s[1] == 0), None)
             if si is None: continue
+            ext = None
+            if not seqs[si][4] & 0x20:      # kept in its own .anim file
+                ext = Mb.anim_data(anim_id, 0, Mb.get_file) if getattr(Mb, 'get_file', None) else None
+                if ext is None: continue
+            speeds[aname] = [round(seqs[si][3], 4), seqs[si][2] / 1000.0]
             dur = seqs[si][2] / 1000.0; samplers, channels = [], []
             def add(node, path, t, v):
                 if t[-1] < dur: t = np.append(t, dur); v = np.vstack([v, v[:1]])
@@ -495,17 +525,19 @@ def write_glb(Mb, parts, out, name, mixamo, anims):
                 channels.append(dict(sampler=len(samplers)-1, target=dict(node=node, path=path)))
             for i, b in enumerate(bones):
                 rel = piv[i] - (piv[b['parent']] if b['parent'] >= 0 else 0)
-                t, v = Mb.track(b['t'], 'v', si, b['src'])
+                t, v = Mb.track(b['t'], 'v', si, b['src'], ext)
                 if t is not None: add(i, 'translation', t, m2glb.cv(v) + rel)
-                t, v = Mb.track(b['r'], 'q', si, b['src'])
+                t, v = Mb.track(b['r'], 'q', si, b['src'], ext)
                 if t is not None:
                     q = m2glb.cq(v)
                     for k in range(1, len(q)):
                         if np.dot(q[k], q[k-1]) < 0: q[k] = -q[k]
                     add(i, 'rotation', t, q)
-                t, v = Mb.track(b['s'], 'v', si, b['src'])
+                t, v = Mb.track(b['s'], 'v', si, b['src'], ext)
                 if t is not None: add(i, 'scale', t, m2glb.cv(v))
             if channels: G.j['animations'].append(dict(name=aname, samplers=samplers, channels=channels))
+        # move speed (WoW units a second, at the model's own size) and length of each clip, for the game's WowMotion
+        G.j['nodes'][an]['extras'] = dict(wow_anims=speeds)
     G.save(out)
     print('wrote', out, 'parts', len(parts), 'bones', nb)
 
