@@ -15,7 +15,8 @@ No Blizzard files live here - they come from Glen's own install / Blizzard's CDN
 ## Use
     python3 wowchar.py npc 277121 build/Blackmoore.glb       # NPC (creature) ID
     python3 wowchar.py display 142242 build/Blackmoore.glb   # or a look (CreatureDisplayInfo) ID
-    --mixamo    rename bones to Mixamo names (only bodies listed in MIXAMO_MAPS: HD orc male so far)
+    --mixamo    rename bones to Mixamo names - any HD character skeleton (orc, human, dwarf, gnome, goblin, troll,
+                both sexes) by WoW's key-bone numbers (m2glb.auto_mixamo); old creature models stay as they are
     --no-anims
 `build/<name>/recipe.json` records what was used (choices, geosets, layers, outfit). `look.py model.glb out.png`
 gives a quick front/side check render (flat colours, no lighting).
@@ -47,7 +48,8 @@ gives a quick front/side check render (flat colours, no lighting).
 - NPCs not in the client `creature.db2` (most are server-side) need their display ID instead - find it another way.
 - Only Stand (0) and Walk (4) are exported, and only when stored in the model/skeleton (flag 0x20); external
   `.anim` files aren't read yet.
-- Mixamo maps exist for the HD orc male only; human male/female, orc female etc. still to map.
+- Mixamo names: m2glb.auto_mixamo maps any HD character skeleton from its key bones (checked: identical to the hand-made
+  HD orc male table). Old-style creature models (e.g. Zul'jin, Kilrogg's creature body) have too few key bones and are left alone.
 - Hair choices that are collections models in newer races go through `skinned` - lightly tested.
 - The CDN reader downloads whole archive bundles (cache grows to several GB in `cdn_cache/`), but each file is
   then cached in `files/` so rebuilds don't touch the network.
@@ -61,5 +63,8 @@ Same folder, same CASC setup (local install first, Blizzard CDN as fallback).
 - `scan_map.py MAP` - lists every building placed on a map (name, world x y z) into `sets/MAP_wmos.json` - for finding places.
 - `setview.py set.glb out.png plan|eye ...` - quick plan view with coordinates, or a view from a point, to choose stages.
 - `ground.py set.glb WX WY ...` - floor/terrain heights at a WoW world spot inside a set glb.
+- `probe.py set.glb X Z ...` - the same, at set-local coordinates (what a plan view shows).
+- `make_voice_refs.py OUT [folder ...]` - a Chatterbox reference voice per speaker, cut from WoW's own recordings
+  (SOURCES maps each speaker to WoW sound folders); name folders to make just those.
 - wowchar: goblin/gnome-style bodies (old ChrModel rows) now find their texture layout.
 First used for Lord of the Clans: Durnholde, Kargath, Frostwolf, Aerie Peak, Altar of Storms, Blackrock, Grim Batol.

@@ -170,6 +170,45 @@ ORC_MALE_HD_MIXAMO = {
     96: 'RightHandPinky1', 128: 'RightHandPinky2',
 }
 
+# Mixamo names from WoW's key-bone IDs. The HD character skeletons (orc, human, dwarf, gnome, goblin, troll, both
+# sexes) number their main bones the same way, so one table covers them all (checked against ORC_MALE_HD_MIXAMO).
+KEY_MIXAMO = {26: 'Hips', 4: 'Spine', 48: 'Spine1', 53: 'Spine2', 49: 'Neck', 6: 'Head',
+              2: 'LeftShoulder', 3: 'RightShoulder', 0: 'LeftArm', 1: 'RightArm', 62: 'LeftForeArm', 61: 'RightForeArm',
+              65: 'LeftHand', 64: 'RightHand', 56: 'LeftUpLeg', 55: 'RightUpLeg', 58: 'LeftLeg', 57: 'RightLeg'}
+KEY_FINGERS = {17: 'LeftHandThumb', 13: 'LeftHandIndex', 14: 'LeftHandMiddle', 16: 'LeftHandRing', 15: 'LeftHandPinky',
+               12: 'RightHandThumb', 8: 'RightHandIndex', 9: 'RightHandMiddle', 11: 'RightHandRing', 10: 'RightHandPinky'}
+
+def auto_mixamo(bones):
+    """bone index -> Mixamo name for an HD WoW character skeleton, or None when it isn't one."""
+    first = {}
+    kids = {}
+    for i, b in enumerate(bones):
+        if b['key'] >= 0 and b['key'] not in first: first[b['key']] = i
+        kids.setdefault(b['parent'], []).append(i)
+    if not all(k in first for k in (26, 4, 6, 0, 1, 2, 3, 55, 56, 57, 58, 61, 62, 64, 65)):
+        return None
+    out = {first[k]: n for k, n in KEY_MIXAMO.items() if k in first}
+    for side, leg_key, foot_key in (('Left', 58, 59), ('Right', 57, 60)):
+        leg = first[leg_key]
+        fk = first.get(foot_key)
+        foot = None
+        if fk is not None:
+            par = bones[fk]['parent']
+            foot = par if par >= 0 and bones[par]['parent'] == leg else fk
+        elif kids.get(leg):
+            foot = kids[leg][0]
+        if foot is not None:
+            out[foot] = side + 'Foot'
+            toe_from = fk if fk is not None and fk != foot else foot
+            toes = [c for c in kids.get(toe_from, []) if c not in out]
+            if toes: out[toes[0]] = side + 'ToeBase'
+    for k, n in KEY_FINGERS.items():
+        if k in first:
+            out[first[k]] = n + '1'
+            ch = kids.get(first[k], [])
+            if ch: out[ch[0]] = n + '2'
+    return out
+
 def convert(m2path, skinpath, out, texmap, geosets=None, hair=1, anims=((0, 'Stand'), (4, 'Walk')), name='Orc', bone_names=None):
     M = M2(m2path); V = M.vertices(); vmap, idx, subs, batches = skin_sections(skinpath)
     tex = M.textures(); tlook = M.u16list(0x80); mats = M.materials(); bones = M.bones()
