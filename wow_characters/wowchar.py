@@ -469,7 +469,7 @@ def write_glb(Mb, parts, out, name, mixamo, anims):
                           indices=G.acc(pt.tri, 5125, 'SCALAR', 34963), material=mi))
     G.j['meshes'].append(dict(name=name, primitives=prims))
     bones = Mb.bones(); nb = len(bones)
-    names = MIXAMO_MAPS.get(Mb.fid) if mixamo else None
+    names = (MIXAMO_MAPS.get(Mb.fid) or m2glb.auto_mixamo(Mb.bones())) if mixamo else None
     piv = m2glb.cv(np.array([b['pivot'] for b in bones]))
     for i, b in enumerate(bones):
         rel = piv[i] - (piv[b['parent']] if b['parent'] >= 0 else 0)
