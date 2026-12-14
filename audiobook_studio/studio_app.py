@@ -103,7 +103,8 @@ class Window(QMainWindow):
 
 
 def main():
-    os.environ.setdefault('QTWEBENGINE_CHROMIUM_FLAGS', '--autoplay-policy=no-user-gesture-required')
+    # Software drawing: the studio is a plain 2D page, and it keeps the graphics card free for Chatterbox.
+    os.environ.setdefault('QTWEBENGINE_CHROMIUM_FLAGS', '--disable-gpu --autoplay-policy=no-user-gesture-required')
     app = QApplication(sys.argv)
     app.setApplicationName('Third Moon Audiobook Studio')
     app.setDesktopFileName('third-moon-audiobook-studio')
