@@ -11,6 +11,12 @@ On the phone (same Wi-Fi), open the address shown in the window, or on the Setti
 Needs: Chatterbox Turbo (already installed), ffmpeg on the PATH (the Vulcan Fury voice scripts already use it),
 and Ollama with `gemma4:12b` for the smart casting (optional - the rules work without her).
 
+## On Vision (Linux)
+Open **Third Moon Audiobook Studio** from the app menu - it opens in its own window (studio_app.py), using
+`~/ChatterboxTurbo/venv` for the voices and Qwen 3 (`qwen3:14b`) in Ollama for the casting, since Gemma is gone.
+Closing the window stops the studio, unless a book is still being made - then it asks whether to keep going.
+Reference Voices are read from the Windows drive.
+
 ## How a book goes
 1. **Library -> Add a book** (or drop EPUBs on the page). Front matter (copyright, contents, "also by") is left out.
 2. **Gemma reads it** automatically: characters, who says each line, and how (angry, whispering...).
