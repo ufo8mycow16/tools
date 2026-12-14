@@ -9,6 +9,7 @@ Everything lives beside the app (APP_DIR) unless Settings says otherwise:
 """
 from pathlib import Path
 import json
+import os
 import threading
 
 APP_DIR = Path(__file__).resolve().parent.parent
@@ -17,8 +18,10 @@ SETTINGS_FILE = DATA_DIR / 'settings.json'
 
 DEFAULTS = {
     # Chatterbox Turbo (Glen's install - the same one the Vulcan Fury voice scripts use)
-    'chatterbox_root': r'C:\Users\Glen\ChatterboxTurbo',
-    'reference_voices': r'C:\Users\Glen\Documents\Vulcan Fury\Reference Voices',
+    'chatterbox_root': r'C:\Users\Glen\ChatterboxTurbo' if os.name == 'nt' else str(Path.home() / 'ChatterboxTurbo'),
+    # On Vision (Linux) the Reference Voices are read straight off the Windows drive.
+    'reference_voices': r'C:\Users\Glen\Documents\Vulcan Fury\Reference Voices' if os.name == 'nt'
+                        else '/run/media/glend/40D01413D0141230/Users/Glen/Documents/Vulcan Fury/Reference Voices',
     'device': 'auto',                 # auto / cuda / cpu
     'temperature': 0.8,
     'top_p': 0.95,
@@ -31,7 +34,8 @@ DEFAULTS = {
 
     # Gemma (Ollama) for characters, speakers, emotions and summaries
     'ollama_url': 'http://localhost:11434',
-    'ollama_model': 'gemma4:12b',
+    # Gemma was removed from Vision (Dec 2026); Qwen 3 14B is already installed there and does the same job.
+    'ollama_model': 'gemma4:12b' if os.name == 'nt' else 'qwen3:14b',
     'ollama_context': 16384,
     'use_ollama': True,
     'unload_ollama_after_analysis': True,   # frees the graphics card for Chatterbox

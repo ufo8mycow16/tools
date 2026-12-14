@@ -49,10 +49,13 @@ def chat(system, user, as_json=True, temperature=0.1):
         'options': {'temperature': temperature, 'num_ctx': int(config.get('ollama_context'))},
         'keep_alive': '10m',
     }
+    if 'qwen3' in str(config.get('ollama_model')).lower():
+        body['think'] = False   # Qwen 3 would otherwise "think out loud" before answering
     if as_json:
         body['format'] = 'json'
     r = _post('/api/chat', body)
     text = (r.get('message') or {}).get('content', '')
+    text = re.sub(r'<think>.*?</think>', '', text, flags=re.S)
     if not as_json:
         return text.strip()
     return parse_json(text)
