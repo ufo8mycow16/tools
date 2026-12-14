@@ -16,7 +16,7 @@ import urllib.request
 from pathlib import Path
 
 from PyQt6.QtCore import QUrl, QTimer, Qt
-from PyQt6.QtGui import QIcon, QDesktopServices
+from PyQt6.QtGui import QIcon, QDesktopServices, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QApplication, QMainWindow, QMessageBox
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineDownloadRequest
@@ -71,6 +71,9 @@ class Window(QMainWindow):
         self.view.page().profile().downloadRequested.connect(self.download)
         self.setCentralWidget(self.view)
         self.view.setUrl(QUrl(URL))
+        # F5 / Ctrl+R reload, like a browser
+        for key in ('F5', 'Ctrl+R'):
+            QShortcut(QKeySequence(key), self, activated=self.view.reload)
 
     def download(self, item: QWebEngineDownloadRequest):
         target = Path.home() / 'Downloads'

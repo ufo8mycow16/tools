@@ -955,7 +955,7 @@ async function viewQueue() {
   view.innerHTML = '<div class="row between"><h1>Queue</h1><div class="row" id="qctl"></div></div><div class="card" id="qjobs"></div><h2 style="margin-top:22px">Log</h2><div class="log" id="qlog"></div>';
   await refreshQueue();
 }
-const JOB_NAMES = { analyse: 'Reading the book', generate: 'Making audio', segment: 'Redoing a line', preview: 'Voice sample', export: 'Exporting', summary: 'Gemma summary' };
+const JOB_NAMES = { analyse: 'Reading the book', generate: 'Making audio', segment: 'Redoing a line', preview: 'Voice sample', export: 'Exporting', summary: 'Writing a summary' };
 async function refreshQueue(st) {
   st = st || await get('/api/jobs');
   const el = $('#qjobs');
@@ -1031,6 +1031,40 @@ async function viewSettings() {
   $('#sunload').onclick = () => attempt(() => post('/api/engine/unload'), 'Chatterbox is asleep - the graphics card is free.');
 }
 
+// ------------------------------------------------------------------------------------------------ activity indicator
+let idleTimer = null;
+function jobLabel(j) {
+  const name = JOB_NAMES[j.kind] || j.kind;
+  if (j.kind === 'preview' && j.args && j.args.voice) return `${name}: ${j.args.voice}`;
+  return name + (j.book_title ? ` - ${j.book_title}` : '');
+}
+function showActivity(st) {
+  const box = $('#activity');
+  if (!box) return;
+  const running = st.jobs.find(j => j.status === 'running');
+  const queued = st.jobs.filter(j => j.status === 'queued');
+  if (!running && !queued.length) {
+    if (!box.classList.contains('hidden') && !box.classList.contains('idle')) {
+      box.classList.add('idle');
+      $('#actWhat').textContent = 'All done';
+      $('#actDetail').textContent = 'Nothing waiting';
+      $('#actNext').textContent = '';
+      $('#actBar').style.width = '100%';
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => box.classList.add('hidden'), 6000);
+    }
+    return;
+  }
+  clearTimeout(idleTimer);
+  box.classList.remove('hidden', 'idle');
+  const j = running || queued[0];
+  $('#actWhat').textContent = (running ? '' : 'Waiting: ') + jobLabel(j) + (running ? `  ${Math.round((j.progress || 0) * 100)}%` : '');
+  $('#actDetail').textContent = st.paused ? 'Queue is paused' : (running ? (j.message || 'Working...') : 'Starting up...');
+  const rest = running ? queued : queued.slice(1);
+  $('#actNext').textContent = rest.length ? `Next: ${jobLabel(rest[0])}${rest.length > 1 ? ` (+${rest.length - 1} more)` : ''}` : '';
+  $('#actBar').style.width = `${Math.round((running ? running.progress || 0 : 0) * 100)}%`;
+}
+
 // ------------------------------------------------------------------------------------------------ polling
 let lastBusy = false;
 async function poll() {
@@ -1040,6 +1074,7 @@ async function poll() {
     const badge = $('#queueBadge');
     badge.textContent = active; badge.classList.toggle('hidden', !active);
     if (currentView === 'viewQueue') refreshQueue(st);
+    showActivity(st);
     if (lastBusy && !active && currentView === 'viewBook') route();
     lastBusy = !!active;
   } catch (e) {}
