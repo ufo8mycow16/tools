@@ -12,7 +12,7 @@ import ldraw_core as core
 import sets_core
 
 APP = "BrickForge"
-VERSION = "2.4"
+VERSION = "2.5"
 ALL = "All categories"
 
 
@@ -21,8 +21,18 @@ def resource(name):
     return os.path.join(base, name)
 
 
+def open_path(p):
+    """Open a file or folder in the system's own app (Explorer on Windows, Dolphin etc. on Linux)."""
+    if hasattr(os, "startfile"):
+        os.startfile(p)
+    else:
+        import subprocess
+        subprocess.Popen(["xdg-open", p])
+
+
 def settings_path():
-    base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    base = (os.environ.get("APPDATA") or os.environ.get("XDG_CONFIG_HOME")
+            or (os.path.expanduser("~/.config") if os.name != "nt" else os.path.expanduser("~")))
     d = os.path.join(base, APP)
     os.makedirs(d, exist_ok=True)
     return os.path.join(d, "settings.json")
@@ -703,7 +713,7 @@ class App:
                     self.set_btn.configure(state="normal")
                 elif kind == "open":
                     try:
-                        os.startfile(val)
+                        open_path(val)
                     except Exception:
                         pass
                 elif kind == "picture":
@@ -876,7 +886,7 @@ class App:
         d = self.out_var.get()
         os.makedirs(d, exist_ok=True)
         try:
-            os.startfile(d)
+            open_path(d)
         except Exception:
             messagebox.showinfo(APP, d)
 
