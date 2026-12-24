@@ -63,8 +63,8 @@ if __name__ == "__main__":
             ex(n, 0)
     only = [base(x) for x in sys.argv[5:]]
     todo = only or sorted(w, key=lambda x: -w[x]); out = {}; t = time.time()
-    if os.path.exists(sys.argv[3]) and not only:            # carry on where it stopped
-        out = json.load(open(sys.argv[3])); todo = [n for n in todo if n not in out]
+    if os.path.exists(sys.argv[3]) and not only:            # carry on where it stopped (and have another go at the hard ones)
+        out = json.load(open(sys.argv[3])); out = {n: r for n, r in out.items() if r['fix'] in ('ok', 't')}; todo = [n for n in todo if n not in out]
     print(len(todo), "shapes", flush=True)
     with Pool(int(sys.argv[4]) if len(sys.argv) > 4 else None, initializer=fresh, maxtasksperchild=60) as p:
         for i, (n, r) in enumerate(p.imap_unordered(do, todo), 1):

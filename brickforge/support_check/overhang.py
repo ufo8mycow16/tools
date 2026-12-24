@@ -10,7 +10,7 @@ OK = 0.5             # mm2 of hanging plastic that's not worth worrying about
 SHAVES = (0, 1, 2)   # layers of 0.2 mm
 
 
-def grid(V, F, h=0.2, cap=6e7):
+def grid(V, F, h=0.2, cap=2.5e7):
     T = np.ascontiguousarray(V[F], np.float32).reshape(-1, 9)
     lo = V.min(0).astype(float); size = V.max(0) - lo
     while np.prod(size / h + 1) > cap:
@@ -28,7 +28,7 @@ def look(G, way, skip=0, k0=-1, mark=None):
     if mark is None:
         mark = np.zeros(int(n[(ax + 1) % 3]) * int(n[(ax + 2) % 3]), np.uint8)
     q = lambda mm: int(round(mm / h))
-    LIB.orient(P(g, ctypes.c_ubyte), P(n, ctypes.c_int), ax, s, int(k0), int(skip), q(1.0), q(1.8), int(5 / h / h), q(2.0), q(10),
+    LIB.orient(P(g, ctypes.c_ubyte), P(n, ctypes.c_int), ax, s, int(k0), int(skip), q(1.0), q(1.8), int(5 / h / h), q(2.0), q(16),
                P(r, ctypes.c_double), P(mark, ctypes.c_ubyte))
     a = h * h
     return dict(way=way, bad=round(r[0] * a, 2), island=round(r[1] * a, 2), lump=round(r[9] * a, 2), top=round(r[10] * h, 1), bed=round(r[2] * a, 1), reach=round(r[3] * h, 1),
