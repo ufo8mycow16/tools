@@ -110,7 +110,7 @@ def slice_above(V, F, z):
             if not len(ldraw_seal.open_edges(G)):
                 break
         else:
-            W1, G1, o1 = ldraw_seal.seal(W, G)
+            W1, G1, o1 = ldraw_seal.seal(W, G) if len(G) < 12000 else (W, G, 1 << 30)
             if o1 < len(ldraw_seal.open_edges(G)):
                 W, G = W1, G1
     used = np.unique(G)

@@ -1,5 +1,5 @@
 """Works out how every shape in the library/sets catalogue prints without supports. usage: python run_all.py ldraw_lib.zip sets.db out.json [workers]"""
-import json, os, re, sqlite3, sys, time
+import json, os, re, signal, sqlite3, sys, time
 from collections import Counter
 from multiprocessing import Pool
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")]
@@ -24,8 +24,13 @@ def fresh():
     L = core.Library(sys.argv[1])
 
 
+def late(*_):
+    raise TimeoutError("took too long")
+
+
 def do(n):
     t = time.time()
+    signal.signal(signal.SIGALRM, late); signal.alarm(400)
     try:
         V, F, o, how, _ = core.solid_part(L, n)
         if o:
@@ -34,6 +39,7 @@ def do(n):
         r = dict(fix=rec[0] if rec else "ok", recipe=rec, look=r, sealed=how, size=[round(float(x), 1) for x in V.max(0) - V.min(0)])
     except Exception as e:
         r = dict(fix="error", why=repr(e)[:200])
+    signal.alarm(0)
     L._text.clear()
     r["t"] = round(time.time() - t, 1)
     return n, r
@@ -59,7 +65,7 @@ if __name__ == "__main__":
     with Pool(int(sys.argv[4]) if len(sys.argv) > 4 else None, initializer=fresh, maxtasksperchild=60) as p:
         for i, (n, r) in enumerate(p.imap_unordered(do, todo), 1):
             r["used"] = w[n]; r["name"] = L.description(n); out[n] = r
-            if i % 500 == 0:
+            if i % 250 == 0:
                 print(i, round(time.time() - t), flush=True)
                 json.dump(out, open(sys.argv[3], "w"), default=float)
     json.dump(out, open(sys.argv[3], "w"), default=float)

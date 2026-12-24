@@ -24,14 +24,14 @@ def grid(V, F, h=0.2, cap=6e7):
 def look(G, way, skip=0, k0=-1, mark=None):
     g, n, h = G
     ax, s = WAYS[way]
-    r = np.zeros(10)
+    r = np.zeros(11)
     if mark is None:
         mark = np.zeros(int(n[(ax + 1) % 3]) * int(n[(ax + 2) % 3]), np.uint8)
     q = lambda mm: int(round(mm / h))
     LIB.orient(P(g, ctypes.c_ubyte), P(n, ctypes.c_int), ax, s, int(k0), int(skip), q(1.0), q(1.8), int(5 / h / h), q(2.0), q(10),
                P(r, ctypes.c_double), P(mark, ctypes.c_ubyte))
     a = h * h
-    return dict(way=way, bad=round(r[0] * a, 2), island=round(r[1] * a, 2), lump=round(r[9] * a, 2), bed=round(r[2] * a, 1), reach=round(r[3] * h, 1),
+    return dict(way=way, bad=round(r[0] * a, 2), island=round(r[1] * a, 2), lump=round(r[9] * a, 2), top=round(r[10] * h, 1), bed=round(r[2] * a, 1), reach=round(r[3] * h, 1),
                 height=round(r[4] * h, 1), foot=round(r[7] * h, 1), fill=round(r[8] * a, 2), shave=round(skip * h, 2))
 
 
@@ -41,6 +41,8 @@ def steady(r, vol):
 
 def fine(r):
     """A few small droops (or specks inside that catch on the next layers) are fine if the part isn't altered."""
+    if r["way"] == "up" and not r["shave"] and not r.get("tip") and r["top"] <= 2.4 and r["bad"] <= 20 and r["lump"] <= 1:
+        return True          # one sagging strand inside the stud holes underneath: never seen, and the next layer tidies it up
     return r["bad"] <= OK or (r["bad"] - r["island"] <= 5 and r["island"] <= 10 and r["lump"] <= 2.0 and not r["shave"] and not r.get("tip"))
 
 

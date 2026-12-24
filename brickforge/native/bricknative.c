@@ -46,11 +46,12 @@ int solid(const float*T,int nt,const double*lo,double h,const int*n,u8*out,u8*fr
 /* k0: layer to start on (-1 = first with plastic); skip: layers shaved off the bottom; ledge2/area2: a deeper ledge is
    fine if it is small; pillar: a bit starting in mid-air this close to the bed just gets filled down to it.
    A ledge gets
-   filled down too at half that height. mark: the layer each filled column stops under. res 8 = area to be filled down, 9 = biggest bit starting in mid-air */
+   filled down too at half that height. mark: the layer each filled column stops under. res 8 = area to be filled down, 9 = biggest bit starting in mid-air,
+   10 = highest layer with something bad */
 int orient(const u8*V,const int*n,int up,int sign,int k0,int skip,int ledge,int ledge2,int area2,int pillar,int bridge,double*res,u8*mark){
   int b=(up+1)%3,c=(up+2)%3,nb=n[b],nc=n[c],nz=n[up];size_t su=st(n,up),sb=st(n,b),sc=st(n,c);size_t P=(size_t)nb*nc;
   u8*L=malloc(P),*Q=calloc(P,1),*S=malloc(P),*G=malloc(P);int*D=malloc(P*4),*stk=malloc(P*4),*run=malloc(P*4);
-  for(int i=0;i<10;i++)res[i]=0;res[6]=-1;int started=0,hgt=0;
+  for(int i=0;i<11;i++)res[i]=0;res[6]=-1;int started=0,hgt=0;
   for(int kk=0;kk<nz;kk++){int k=sign>0?kk:nz-1-kk;long cnt=0;
     for(int i=0;i<nb;i++)for(int j=0;j<nc;j++){u8 v=V[k*su+i*sb+j*sc];L[(size_t)i*nc+j]=v;cnt+=v;}
     if(!started){if(k0>=0&&kk<k0)continue;if(cnt<(k0>=0?1:4)){if(k0>=0)break;continue;}if(skip-->0)continue;started=1;int x0=nb,x1=-1,y0=nc,y1=-1;
@@ -84,7 +85,7 @@ int orient(const u8*V,const int*n,int up,int sign,int k0,int skip,int ledge,int 
         if(isl?hgt-1<=pillar:(hgt-1<=pillar/2&&far>ledge&&(far>ledge2||a>area2))){res[8]+=a;for(int q=0;q<t0;q++)if(!G[run[q]]&&!mark[run[q]])mark[run[q]]=hgt-1;continue;}
         if(getenv("HANG_LOG"))printf("layer %d area %d cells reach %d %s at %d,%d\n",hgt,a,far,isl?"ISLAND":"",(int)(p0/nc),(int)(p0%nc));
         if(isl){res[1]+=a;res[0]+=a;if(a>res[9])res[9]=a;}else{if(far>res[3])res[3]=far;if(far<=ledge||(far<=ledge2&&a<=area2))continue;res[0]+=a;}
-        if(res[6]<0)res[6]=hgt;}
+        if(res[6]<0)res[6]=hgt;res[10]=hgt;}
     }
     u8*t=Q;Q=L;L=t;}
   res[4]=hgt;free(L);free(Q);free(S);free(G);free(D);free(stk);free(run);return 0;}
