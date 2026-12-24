@@ -68,3 +68,4 @@ MINIFIGURES (v2.6)
   the hip pins and swing, and the arms and hands turn.
 - Whole sets also put legs, arms and hands on the plate of their own colour.
 - Hips print upside down and need supports under the pins.
+- The cup (3899) prints upside down with no supports; its handle has a flat on top.

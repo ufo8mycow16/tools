@@ -393,7 +393,7 @@ for _nums, _plain, _mesh in (("3815 3815b", "3815b", "hips"), ("3816 3816b 3816c
                              ("87775", "87775", "leg_long_left"), ("87776", "87776", "leg_long_right"),
                              ("99100", "99100", "leg_long_open_left"), ("99101", "99101", "leg_long_open_right"),
                              ("973", "973", "torso"), ("3818", "3818", "arm_right"), ("3819", "3819", "arm_left"),
-                             ("3820", "3820", "hand")):
+                             ("3820", "3820", "hand"), ("3899 6264", "3899", "cup")):
     for _n in _nums.split():
         MINIFIG[_n] = (_plain, "minifig_" + _mesh)
 
@@ -685,7 +685,8 @@ def generate(lib, number, out_dir, stud_adjust=0.0, tube_adjust=0.0, seal=True, 
         verts, faces, open_edges, how = make_printable(verts, faces, open_edges)
     fx = fixed_part(resolved)
     if fx:
-        how = FIXED_NOTES.get(fx, "sealed, joints made to fit and move" if fx.startswith("minifig") else "hand-made fixed version")
+        how = FIXED_NOTES.get(fx, "sealed, prints without supports (upside down)" if fx == "minifig_cup" else
+                              "sealed, joints made to fit and move" if fx.startswith("minifig") else "hand-made fixed version")
     size = verts.max(axis=0) - verts.min(axis=0)
     os.makedirs(out_dir, exist_ok=True)
     path = save_piece(out_dir, safe_filename(f"{resolved} - {desc.lstrip('~=_|')}"),
