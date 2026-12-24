@@ -12,7 +12,7 @@ import ldraw_core as core
 import sets_core
 
 APP = "BrickForge"
-VERSION = "2.5"
+VERSION = "2.6"
 ALL = "All categories"
 
 
@@ -960,6 +960,14 @@ class App:
                     if r["suggest"]:
                         msg += "  Did you mean: " + ", ".join(r["suggest"])
                     self.log(msg)
+                    continue
+                if r.get("pieces"):
+                    self.log(f'{r["number"]}: {r["desc"]}  ->  separate pieces that go together  [{r["sealed"]}]')
+                    for p, name, k in r["pieces"]:
+                        self.log(f"    {k} x {p} {name}")
+                    if r["missing"]:
+                        self.log("    some pieces are missing from the library: " + ", ".join(r["missing"]))
+                    made += 1
                     continue
                 w, d, h = r["size"]
                 line = f'{r["number"]}: {r["desc"].lstrip("~=_|")}  ->  {w:.1f} x {d:.1f} x {h:.1f} mm  [{r["sealed"]}]'

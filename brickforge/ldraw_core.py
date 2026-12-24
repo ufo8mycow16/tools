@@ -141,7 +141,7 @@ class Library:
         out = sorted(exact, key=rank) + sorted(rest, key=rank)
         return out[:limit]
 
-    def components(self, number):
+    def components(self, number, depth=0):
         """If a part file is just an assembly of other parts (e.g. a train base 'complete' with
         wheels and magnets fitted), return [(part, ldraw_colour, count)], else None.
         Colour 16 means 'same colour as the assembly'."""
@@ -161,7 +161,11 @@ class Library:
                     return None                # uses subparts/primitives - a real single part
                 key = (sub[:-4], int(tok[1]) if tok[1].isdigit() else 16)
                 out[key] = out.get(key, 0) + 1
-        if len(out) < 1 or (len(out) == 1 and sum(out.values()) == 1):
+        if len(out) == 1 and sum(out.values()) == 1:
+            # just points at another file ("~Moved to ...") - if that's an assembly, so is this.
+            # Missing this left standard minifig legs and torsos fused in one lump until v2.6.
+            return self.components(next(iter(out))[0], depth + 1) if depth < 5 else None
+        if not out:
             return None
         return [(p, c, n) for (p, c), n in out.items()]
 
@@ -380,6 +384,26 @@ def clean_mesh(tris_mm, weld=1e-3):
 # The fixed frame has 0.2 mm of room wherever the glass touches it. The glass isn't printed.
 FIXED_PARTS = {n: "windscreen_2x6x2_vertical_frame" for n in ("17454", "17454c01", "17454c02")}
 FIXED_NOTES = {"windscreen_2x6x2_vertical_frame": "frame with room for the real LEGO glass (17457) - glass not printed"}
+# Minifigure joints (v2.6): LDraw draws them with no clearance and open seams, so they'd neither fit nor
+# turn. Made by fixed/make_minifig_joints.py. All moulds/prints of a piece share one shape.
+MINIFIG = {}        # library number -> (plain modern number, fixed mesh)
+for _nums, _plain, _mesh in (("3815 3815b", "3815b", "hips"), ("3816 3816b 3816c 20461 20461b", "3816c", "leg_right"),
+                             ("3817 3817b 3817c 20460 20460b", "3817c", "leg_left"),
+                             ("37365", "37365", "leg_medium_right"), ("37366", "37366", "leg_medium_left"),
+                             ("87775", "87775", "leg_long_left"), ("87776", "87776", "leg_long_right"),
+                             ("99100", "99100", "leg_long_open_left"), ("99101", "99101", "leg_long_open_right"),
+                             ("973", "973", "torso"), ("3818", "3818", "arm_right"), ("3819", "3819", "arm_left"),
+                             ("3820", "3820", "hand")):
+    for _n in _nums.split():
+        MINIFIG[_n] = (_plain, "minifig_" + _mesh)
+
+
+def minifig_piece(number):
+    """(plain number, fixed mesh) if this is a jointed minifig piece, printed versions included."""
+    m = re.match(r"^(\d+[a-c]?)(?:[pd][0-9a-z]+)?$", number.lower())
+    return MINIFIG.get(m.group(1)) if m else None
+
+
 PREVIEW_STANDIN = {"windscreen_2x6x2_vertical_frame": "17454"}   # light library version for the preview
 
 
@@ -399,7 +423,7 @@ def fixed_part(number):
     n = number.lower()
     if n.endswith(".dat"):
         n = n[:-4]
-    name = FIXED_PARTS.get(n)
+    name = FIXED_PARTS.get(n) or (minifig_piece(n) or (None, None))[1]
     return name if name and _fixed_path(name) else None
 
 
@@ -652,13 +676,16 @@ def generate(lib, number, out_dir, stud_adjust=0.0, tube_adjust=0.0, seal=True, 
     if resolved is None:
         return {"ok": False, "number": number, "suggest": sugg}
     desc = lib.description(resolved)
+    comps = lib.components(resolved)
+    if comps and not fixed_part(resolved):
+        return generate_assembly(lib, resolved, out_dir, stud_adjust, tube_adjust, seal, copies, plates)
     verts, faces, open_edges, missing = part_to_mesh(lib, resolved, stud_adjust, tube_adjust)
     how = ""
     if seal:
         verts, faces, open_edges, how = make_printable(verts, faces, open_edges)
     fx = fixed_part(resolved)
     if fx:
-        how = FIXED_NOTES.get(fx, "hand-made fixed version")
+        how = FIXED_NOTES.get(fx, "sealed, joints made to fit and move" if fx.startswith("minifig") else "hand-made fixed version")
     size = verts.max(axis=0) - verts.min(axis=0)
     os.makedirs(out_dir, exist_ok=True)
     path = save_piece(out_dir, safe_filename(f"{resolved} - {desc.lstrip('~=_|')}"),
@@ -666,3 +693,54 @@ def generate(lib, number, out_dir, stud_adjust=0.0, tube_adjust=0.0, seal=True, 
     return {"ok": True, "number": resolved, "desc": desc, "path": path,
             "faces": len(faces), "size": size, "open_edges": open_edges, "missing": missing,
             "sealed": how}
+
+
+def assembly_pieces(lib, number, depth=0):
+    """{part number: count} of the separate pieces in an assembly (minifig legs -> hips, left leg, right leg)."""
+    number = lib.follow_moved(number)
+    comps = lib.components(number) if depth < 5 else None
+    if not comps or fixed_part(number):
+        return {(minifig_piece(number) or (number,))[0]: 1}
+    out = {}
+    for sub, _, n in comps:
+        for p, k in assembly_pieces(lib, sub, depth + 1).items():
+            out[p] = out.get(p, 0) + n * k
+    return out
+
+
+def generate_assembly(lib, number, out_dir, stud=0.0, tube=0.0, seal=True, copies=1, plates=True):
+    """An assembly is saved as its separate pieces: laid out on one build plate, or an STL each."""
+    copies = max(1, int(copies))
+    desc = lib.description(lib.follow_moved(number)).lstrip("~=_|").replace("(Obsolete)", "").strip()
+    stem = safe_filename(f"{number} - {desc}")
+    objects, spots, hows, missing, names, faces, worst = {}, [], [], [], [], 0, 0
+    for p, n in assembly_pieces(lib, number).items():
+        V, F, o, miss = part_to_mesh(lib, p, stud, tube)
+        how = ""
+        if seal:
+            V, F, o, how = make_printable(V, F, o)
+        name = lib.description(p).lstrip("~=_|")
+        objects[p] = (V, F, f"{p} {name}")
+        size = V.max(axis=0) - V.min(axis=0)
+        spots += [(p, (float(size[0]), float(size[1])))] * (n * copies)
+        names.append((p, name, n * copies))
+        hows.append(how)
+        missing += miss
+        faces += len(F)
+        worst = max(worst, o)
+    os.makedirs(out_dir, exist_ok=True)
+    if plates:
+        layout = pack_plates(spots)
+        for i, pl in enumerate(layout, 1):
+            path = os.path.join(out_dir, stem + (f" x{copies}" if copies > 1 else "")
+                                + (f" - plate {i} of {len(layout)}" if len(layout) > 1 else "") + ".3mf")
+            write_3mf(path, {k: objects[k] for k in {q[0] for q in pl}}, pl, f"{number} {desc}")
+    else:
+        path = os.path.join(out_dir, stem)
+        os.makedirs(path, exist_ok=True)
+        for p, name, n in names:
+            V, F, title = objects[p]
+            write_stl(os.path.join(path, safe_filename(f"{p} - {name}" + (f" - print {n}" if n > 1 else "")) + ".stl"), V, F, title)
+    return {"ok": True, "number": number, "desc": desc, "path": path, "faces": faces, "size": None,
+            "open_edges": worst, "missing": missing, "pieces": names,
+            "sealed": "sealed" if worst == 0 else next(h for h in hows if h.startswith(("not", "Windows")))}

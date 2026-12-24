@@ -61,3 +61,10 @@ BUILD PLATES (v2.0 - set up for Dave's Bambu P2S, one spool at a time)
   get one 3MF with all the copies already laid out on the plate.
 - Untick "Several of a piece: lay them out on one build plate" to get plain
   STLs like before.
+
+MINIFIGURES (v2.6)
+- Legs and torsos come out as separate pieces: hips, left leg, right leg; and
+  torso, two arms, two hands. The joints have room to move, so the legs push onto
+  the hip pins and swing, and the arms and hands turn.
+- Whole sets also put legs, arms and hands on the plate of their own colour.
+- Hips print upside down and need supports under the pins.

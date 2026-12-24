@@ -79,8 +79,40 @@ class SetsDB:
         """Break 'complete assembly' parts into the separate pieces you'd actually print."""
         lib = self.lib
         result = []
+        by_name = {n.lower(): (i, n, rgb, t) for i, n, rgb, t in
+                   self.db.execute("SELECT id, name, rgb, trans FROM colors")}
 
-        def add(part, qty, colour, parent_name, src, depth):
+        def named(text):
+            """The colour whose name `text` ends with ("..., Dark Blue" -> Dark Blue)."""
+            w = text.lower().replace(",", " , ").replace("/", " / ").split()
+            for i in range(max(0, len(w) - 4), len(w)):
+                c = by_name.get(" ".join(w[i:]))
+                if c:
+                    return c
+            return None
+
+        def limb_colours(name):
+            """Legs, arms and hands often aren't the colour of the hips/torso - the catalogue only
+            says so in the name ("Hips and Blue Legs", "Torso ..., White Arms, Yellow Hands")."""
+            out = {}
+            m = re.match(r"Hips (?:and|with) (.+?)(?: Medium| Long| Short)? Legs\b", name)
+            if m:
+                out["leg"] = named(m.group(1))
+            m = re.findall(r"([^,]+?) Arms( and Hands)?\b", name)
+            if m:
+                out["arm"] = named(m[-1][0])
+                if m[-1][1]:
+                    out["hand"] = out["arm"]
+            m = re.findall(r"([^,]+?) Hands\b", name)
+            if m and "hand" not in out:
+                out["hand"] = named(m[-1])
+            return {k: v for k, v in out.items() if v}
+
+        def add(part, qty, colour, parent_name, src, depth, limbs=None):
+            fig = core.minifig_piece(part)
+            if fig:                              # every print/mould of a minifig piece is one shape
+                part = fig[0]
+                colour = (limbs or {}).get(fig[1].split("_")[1], colour)
             comps = lib.components(part) if depth < 4 else None
             if not comps:
                 desc = lib.description(part).lstrip("~=_|")
@@ -90,11 +122,17 @@ class SetsDB:
                 return
             for sub, ldc, n in comps:
                 col = colour if ldc == 16 else self._colour(ldc, colour)
-                add(sub, qty * n, col, parent_name, src, depth + 1)
+                add(sub, qty * n, col, parent_name, src, depth + 1, limbs)
 
         for r in rows:
+            # 970cNN is "legs in colour NN" in the catalogue but "legs with pattern NN" in LDraw - 970c36
+            # (bright green legs) came out with a wooden leg. Go by what it is, not the number.
+            if re.match(r"970c\d", r["rb"]) and re.match(r"Hips (and|with) [\w\- ]+? Legs\b", r["name"]) \
+                    and not re.search(r"\b(Medium|Long|Short|Left|Right|Wood\w*|Peg)\b", r["name"].split(" Legs")[0]):
+                r = dict(r, ld="73200b")
             if r["ld"] and lib.components(r["ld"]):
-                add(r["ld"], r["qty"], (r["color_id"], r["color"], r["rgb"], r["trans"]), r["name"], r["source"], 0)
+                add(r["ld"], r["qty"], (r["color_id"], r["color"], r["rgb"], r["trans"]), r["name"], r["source"], 0,
+                    limb_colours(r["name"]))
             else:
                 result.append(r)
         # merge identical piece+colour lines
