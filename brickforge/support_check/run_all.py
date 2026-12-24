@@ -1,9 +1,10 @@
-"""Checks every shape in the library/sets catalogue. usage: python run_all.py ldraw_lib.zip sets.db out.json [workers]"""
+"""Works out how every shape in the library/sets catalogue prints without supports. usage: python run_all.py ldraw_lib.zip sets.db out.json [workers]"""
 import json, os, re, sqlite3, sys, time
 from collections import Counter
 from multiprocessing import Pool
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")]
 import ldraw_core as core
+import nosupport
 import overhang
 L = core.Library(sys.argv[1])
 
@@ -26,8 +27,11 @@ def fresh():
 def do(n):
     t = time.time()
     try:
-        V, F, _, _ = core.part_to_mesh(L, n)
-        r = overhang.best(V, F); r["size"] = [round(float(x), 1) for x in V.max(0) - V.min(0)]
+        V, F, o, how, _ = core.solid_part(L, n)
+        if o:
+            raise ValueError("not sealed: " + how)
+        rec, r = overhang.best(V, F, nosupport.place)
+        r = dict(fix=rec[0] if rec else "ok", recipe=rec, look=r, sealed=how, size=[round(float(x), 1) for x in V.max(0) - V.min(0)])
     except Exception as e:
         r = dict(fix="error", why=repr(e)[:200])
     L._text.clear()

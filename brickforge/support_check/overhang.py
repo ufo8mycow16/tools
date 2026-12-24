@@ -15,7 +15,7 @@ def grid(V, F, h=0.2, cap=6e7):
     lo = V.min(0).astype(float); size = V.max(0) - lo
     while np.prod(size / h + 1) > cap:
         h *= 1.25
-    n = np.maximum(np.ceil(size / h - .05), 1).astype(np.int32)
+    n = np.maximum(np.ceil(size / h - .05), 1).astype(np.int32) + 1      # one spare cell, so every ray gets out again
     g = np.zeros(n, np.uint8)
     LIB.solid(P(T, ctypes.c_float), len(T), P(lo, ctypes.c_double), ctypes.c_double(h), P(n, ctypes.c_int), P(g, ctypes.c_ubyte), None)
     return g, n, h
@@ -76,46 +76,60 @@ def pillars(G, way, skip=0, k0=-1):
     return boxes
 
 
-def best(V, F, halves=True):
-    """dict(fix=..., ...): 'none', 'turn', 'cut' or 'supports'."""
+def best(V, F, place):
+    """What the part needs, as a nosupport.py recipe: None (fine as it is), ["t"...] turn, ["c"...] cut or ["s"...] supports.
+    Ideas come from one grid of the part; each is then made for real with place(V, F, recipe) and checked again."""
     G = grid(V, F)
-    vol = float(G[0].sum()) * G[2] ** 3
+    g, n, h = G
+    vol = float(g.sum()) * h ** 3
     if vol <= 0:
-        return dict(fix="empty")
+        return None, {}
     up = look(G, "up")
     if fine(up) and steady(up, vol) and not up["fill"]:
-        return dict(fix="none", up=up)
-    tried = [look(G, w, s) for w in WAYS for s in SHAVES]
+        return None, up
+
+    def works(recipe):
+        rs = [look(grid(v, f), "up") for v, f, _ in place(V, F, recipe)]
+        if recipe[0] == "c":
+            good = sum(r["bad"] for r in rs) <= max(2 * OK, .005 * sum(r["bed"] for r in rs))
+        else:
+            good = fine(dict(rs[0], shave=recipe[3], tip=recipe[2]))
+        return good and all(steady(r, vol / len(rs)) for r in rs) and rs[0]
+
     tame = lambda r: r["way"] == "up" and not r.get("tip") or r["fill"] <= 12    # filling a lot would show
-    good = [r for r in tried if fine(r) and steady(r, vol) and tame(r)]
-    if not any(r["shave"] == 0 and r["bed"] > 4 for r in good):
-        for ax in range(3):
-            GT = grid(tip(V, ax), F)
-            tried_t = [dict(look(GT, w, s), tip="xyz"[ax]) for w in WAYS if WAYS[w][0] != ax for s in SHAVES]
-            good += [r for r in tried_t if fine(r) and steady(r, vol) and tame(r)]
-    if good:
-        r = max(good, key=score)
-        if r["fill"]:
-            GF = grid(tip(V, "xyz".index(r["tip"])), F) if r.get("tip") else G
-            r["boxes"] = pillars(GF, r["way"], int(round(r["shave"] / GF[2])))
-        return dict(fix="turn", **r, up=up)
-    if halves:
-        g, n, h = G
-        c = []
-        for w in ("up", "front", "left"):
-            ax, back = WAYS[w][0], {"up": "down", "front": "back", "left": "right"}[w]
-            for f in (.5, .42, .58, .35, .65, .28, .72, .2, .8):
-                k = int(round(n[ax] * f))
-                if not 5 <= k <= n[ax] - 5:
-                    continue
-                a, b = look(G, w, k0=k), look(G, back, k0=n[ax] - k)
-                if a["bad"] + b["bad"] <= max(2 * OK, .005 * (a["bed"] + b["bed"])) and steady(a, vol) and steady(b, vol):
-                    c.append(dict(way=w, at=round(k * h, 2), frac=f, bed=min(a["bed"], b["bed"]), fill=a["fill"] + b["fill"]))
-        if c:
-            r = max(c, key=lambda r: r["bed"] ** .5 - 6 * abs(r["frac"] - .5))
-            if r["fill"]:
-                ax, k = WAYS[r["way"]][0], int(round(r["at"] / h))
-                r["boxes"] = [pillars(G, r["way"], 0, k), pillars(G, {"up": "down", "front": "back", "left": "right"}[r["way"]], 0, n[ax] - k)]
-            return dict(fix="cut", **r, up=up)
-    w = min((r for r in tried if r["shave"] == 0), key=lambda r: r["bad"] - .05 * min(r["bed"], 40) - (2 if r["way"] == "up" else 0))
-    return dict(fix="supports", **w, up=up)
+    tried = [look(G, w, s) for w in WAYS for s in SHAVES]
+    grids = {"": G}
+    straight = [r for r in tried if fine(r) and steady(r, vol) and tame(r)]
+    for ax in range(4):                                       # tip it only if nothing simpler really works
+        if ax:
+            a = "xyz"[ax - 1]
+            grids[a] = grid(tip(V, ax - 1), F)
+            straight += [r for r in (dict(look(grids[a], w, s), tip=a) for w in WAYS if WAYS[w][0] != ax - 1 for s in SHAVES)
+                         if fine(r) and steady(r, vol) and tame(r)]
+            if ax < 3:
+                continue
+        for r in sorted(straight, key=score, reverse=True)[:8]:
+            t = r.get("tip") or ""
+            box = pillars(grids[t], r["way"], int(round(r["shave"] / grids[t][2]))) if r["fill"] else []
+            rec = ["t", r["way"], t, r["shave"], box]
+            w = works(rec)
+            if w and (ax or (w["bed"] > 4 and score(dict(w, way=r["way"], shave=r["shave"])) > 0)):
+                return rec, w
+    c = []
+    for w in ("up", "front", "left"):
+        ax, back = WAYS[w][0], {"up": "down", "front": "back", "left": "right"}[w]
+        for f in (.5, .42, .58, .35, .65, .28, .72, .2, .8):
+            N = int(n[ax]) - 1; k = int(round(N * f))
+            if not 5 <= k <= N - 5:
+                continue
+            a, b = look(G, w, k0=k), look(G, back, k0=N + 1 - k)
+            if a["bad"] + b["bad"] <= max(2 * OK, .005 * (a["bed"] + b["bed"])) and steady(a, vol) and steady(b, vol):
+                size = float(V[:, ax].max() - V[:, ax].min())
+                c.append((min(a["bed"], b["bed"]) ** .5 - 6 * abs(f - .5),
+                          ["c", w, round(k * h / size, 4), [pillars(G, w, 0, k), pillars(G, back, 0, N + 1 - k)] if a["fill"] + b["fill"] else []]))
+    for _, rec in sorted(c, key=lambda x: -x[0])[:5]:
+        w = works(rec)
+        if w:
+            return rec, w
+    r = min((r for r in tried if r["shave"] == 0), key=lambda r: r["bad"] + r["fill"] - .05 * min(r["bed"], 40) - (2 if r["way"] == "up" else 0))
+    return ["s", r["way"], "", 0, []], r
