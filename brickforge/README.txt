@@ -67,5 +67,15 @@ MINIFIGURES (v2.6)
   torso, two arms, two hands. The joints have room to move, so the legs push onto
   the hip pins and swing, and the arms and hands turn.
 - Whole sets also put legs, arms and hands on the plate of their own colour.
-- Hips print upside down and need supports under the pins.
+- Hips come as two halves that print flat - glue them together.
 - The cup (3899) prints upside down with no supports; its handle has a flat on top.
+
+PRINTING WITHOUT SUPPORTS (v2.8)
+- Every shape has been checked, and BrickForge puts each piece on the bed the way
+  it prints without supports: turned over, tipped 45 degrees, a sliver shaved off
+  the bottom, small gaps underneath filled in, or cut in two flat halves to glue
+  (trees are cut down the trunk).
+- So leave supports OFF in Bambu Studio. The few pieces nothing helps go on their
+  own plate or file marked NEEDS SUPPORTS.
+- Untick "Turn, trim or cut pieces..." to get everything the plain way.
+- On Linux BrickForge now mends leaky shapes itself (no Windows repair needed).

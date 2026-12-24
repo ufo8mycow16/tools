@@ -641,7 +641,7 @@ def safe_filename(s):
 SEAL_MAX_FACES = 15000   # bigger parts skip our sealer (too slow) and go to Windows repair
 
 
-def make_printable(verts, faces, open_edges, windows=True):
+def make_printable(verts, faces, open_edges, windows=True, exact=True):
     """Try to turn the part into one sealed solid.
     1. our own sealer (exact, great for bricks/plates/tiles)
     2. Windows' built-in 3D-print repair (what Bambu Studio's "Fix model" uses)
@@ -649,7 +649,7 @@ def make_printable(verts, faces, open_edges, windows=True):
     Returns (verts, faces, open_edges, how)."""
     if open_edges == 0:
         return verts, faces, 0, "already sealed"
-    if len(faces) <= SEAL_MAX_FACES:
+    if exact and len(faces) <= SEAL_MAX_FACES:
         try:
             import ldraw_seal
             V2, F2, o2 = ldraw_seal.seal(verts, faces)
@@ -693,7 +693,7 @@ def solid_part(lib, number, stud=0.0, tube=0.0, seal=True):
     if r[2]:                    # a few slopes only seal with their underside left the way LDraw joins it
         V1, F1, o1, _ = part_to_mesh(lib, number, stud, tube, whole_roof=False)
         r1 = make_printable(V1, F1, o1, windows=False)
-        r = r1 if r1[2] == 0 else make_printable(V, F, o)
+        r = r1 if r1[2] == 0 else make_printable(V, F, o, exact=False)
     fx = fixed_part(number)
     how = r[3] if not fx else FIXED_NOTES.get(fx, "sealed")
     return r[0], r[1], r[2], how, miss

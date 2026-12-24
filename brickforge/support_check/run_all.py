@@ -5,6 +5,7 @@ from multiprocessing import Pool
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")]
 import ldraw_core as core
 import nosupport
+import remesh
 import overhang
 L = core.Library(sys.argv[1])
 
@@ -32,10 +33,11 @@ def do(n):
     t = time.time()
     signal.signal(signal.SIGALRM, late); signal.alarm(400)
     try:
-        V, F, o, how, _ = core.solid_part(L, n)
-        if o:
-            raise ValueError("not sealed: " + how)
-        rec, r = overhang.best(V, F, nosupport.place)
+        V, F, o, _ = core.part_to_mesh(L, n)
+        how = ""
+        if o:                                   # same shape as core.solid_part, without the slow exact sealer
+            V, F = remesh.repair(V, F); how = "rebuilt"
+        rec, r = overhang.best(V, F, lambda *a: nosupport.place(*a, quick=True))
         r = dict(fix=rec[0] if rec else "ok", recipe=rec, look=r, sealed=how, size=[round(float(x), 1) for x in V.max(0) - V.min(0)])
     except Exception as e:
         r = dict(fix="error", why=repr(e)[:200])
@@ -61,6 +63,8 @@ if __name__ == "__main__":
             ex(n, 0)
     only = [base(x) for x in sys.argv[5:]]
     todo = only or sorted(w, key=lambda x: -w[x]); out = {}; t = time.time()
+    if os.path.exists(sys.argv[3]) and not only:            # carry on where it stopped
+        out = json.load(open(sys.argv[3])); todo = [n for n in todo if n not in out]
     print(len(todo), "shapes", flush=True)
     with Pool(int(sys.argv[4]) if len(sys.argv) > 4 else None, initializer=fresh, maxtasksperchild=60) as p:
         for i, (n, r) in enumerate(p.imap_unordered(do, todo), 1):

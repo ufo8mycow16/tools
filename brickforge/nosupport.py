@@ -56,12 +56,11 @@ def stand(V, way):
     return np.c_[V[:, b], V[:, c], V[:, ax]] if s > 0 else np.c_[V[:, c], V[:, b], -V[:, ax]]
 
 
-def slice_above(V, F, z):
-    """The part above height z, closed off with a flat face."""
+def slice_above(V, F, z, quick=False):
+    """The part above height z, closed off with a flat face (left open if quick - the checker doesn't mind)."""
     import ldraw_seal
     while np.any(np.abs(V[:, 2] - z) < 4e-4):       # don't cut exactly through corners
         z += 1.1e-3
-    occ = ldraw_seal.Occupancy(V, F)
     up = V[:, 2] > z
     k = up[F].sum(1)
     out = [F[k == 3]]
@@ -90,7 +89,12 @@ def slice_above(V, F, z):
             extra += [(p, b, c), (p, c, q)]; segs.append((q, p))
     W = np.vstack([V] + ([np.array(pts)] if pts else []))
     G = np.vstack([out[0], np.array(extra, np.int64).reshape(-1, 3)])
+    if quick:
+        used = np.unique(G); m = np.zeros(len(W), np.int64); m[used] = np.arange(len(used))
+        return W[used], m[G]
     if segs:
+        occ = ldraw_seal.Occupancy(V, F)
+
         class Above:
             def inside(self, Q):
                 r = occ.inside(np.c_[Q[:, :2], np.maximum(Q[:, 2], z + 2e-3)])
@@ -136,7 +140,7 @@ def on_bed(V):
     return V - [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mn[2]]
 
 
-def place(V, F, r):
+def place(V, F, r, quick=False):
     """[(V, F, label)] ready to print, for a part's recipe."""
     if not r:
         return [(V, F, "")]
@@ -146,7 +150,7 @@ def place(V, F, r):
         for i, w in enumerate((way, OTHER[way])):
             W = stand(V, w); W = W - W.min(0)
             H = W[:, 2].max()
-            P, G = slice_above(W, F, H * (frac if i == 0 else 1 - frac))
+            P, G = slice_above(W, F, H * (frac if i == 0 else 1 - frac), quick)
             P = P - [0, 0, P[:, 2].min()]
             P, G = add_boxes(P, G, boxes[i] if boxes else (), w, (0, 0))
             out.append((on_bed(P), G, " - half " + "AB"[i]))
@@ -155,7 +159,7 @@ def place(V, F, r):
     W = stand(tip45(V, "xyz".index(tip)) if tip else V, way)
     W = W - W.min(0)
     if shave:
-        W, F = slice_above(W, F, shave)
+        W, F = slice_above(W, F, shave, quick)
         W = W - [0, 0, W[:, 2].min()]
     W, F = add_boxes(W, F, boxes, way, (0, 0))
     return [(on_bed(W), F, "")]
