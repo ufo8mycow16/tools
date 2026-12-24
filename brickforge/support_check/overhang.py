@@ -1,8 +1,8 @@
 """Finds how a part prints without supports: which way up, tipped 45 degrees, a sliver shaved off the bottom,
-small gaps filled down to the bed, or cut in two flat halves (see overhang.c for what counts as held up)."""
+small gaps filled down to the bed, or cut in two flat halves (see ../native/bricknative.c for what counts as held up)."""
 import ctypes, os
 import numpy as np
-LIB = ctypes.CDLL(os.environ.get("OVERHANG_SO", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hang.bin")))
+LIB = ctypes.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "native", "libbricknative.bin"))
 P = lambda a, t: a.ctypes.data_as(ctypes.POINTER(t))
 # name: (axis that points up, sign) - "up" is the part as BrickForge normally lays it, studs up
 WAYS = {"up": (2, 1), "down": (2, -1), "front": (1, 1), "back": (1, -1), "left": (0, 1), "right": (0, -1)}
@@ -17,7 +17,7 @@ def grid(V, F, h=0.2, cap=6e7):
         h *= 1.25
     n = np.maximum(np.ceil(size / h - .05), 1).astype(np.int32)
     g = np.zeros(n, np.uint8)
-    LIB.voxel(P(T, ctypes.c_float), len(T), P(lo, ctypes.c_double), ctypes.c_double(h), P(n, ctypes.c_int), P(g, ctypes.c_ubyte))
+    LIB.solid(P(T, ctypes.c_float), len(T), P(lo, ctypes.c_double), ctypes.c_double(h), P(n, ctypes.c_int), P(g, ctypes.c_ubyte), None)
     return g, n, h
 
 

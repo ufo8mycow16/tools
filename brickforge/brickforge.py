@@ -12,7 +12,7 @@ import ldraw_core as core
 import sets_core
 
 APP = "BrickForge"
-VERSION = "2.7"
+VERSION = "2.8"
 ALL = "All categories"
 
 
@@ -438,7 +438,10 @@ class App:
                         variable=self.plates_var).grid(row=0, column=6, columnspan=2, sticky="w", padx=(16, 6))
         ttk.Label(opts, foreground="#666",
                   text="Sizes: 0 = standard. Too tight: go negative. Too loose: go positive. Stud height 1.70 = real LEGO.").grid(
-            row=2, column=0, columnspan=8, sticky="w", padx=6, pady=(0, 4))
+            row=2, column=0, columnspan=6, sticky="w", padx=6, pady=(0, 4))
+        self.nosup_var = tk.BooleanVar(value=bool(self.settings.get("nosupport", True)))
+        ttk.Checkbutton(opts, text="Turn, trim or cut pieces so they print without supports",
+                        variable=self.nosup_var).grid(row=2, column=6, columnspan=2, sticky="w", padx=(16, 6), pady=(0, 4))
         ttk.Label(opts, text="Save to:").grid(row=1, column=0, sticky="w", padx=6, pady=4)
         self.out_var = tk.StringVar(value=self.settings["out"])
         ttk.Entry(opts, textvariable=self.out_var).grid(row=1, column=1, columnspan=5, sticky="ew", padx=4)
@@ -675,6 +678,7 @@ class App:
                                         f"with a folder per colour."):
             return
         self.busy = True
+        self.nosup = bool(self.nosup_var.get())
         self.gen_btn.configure(state="disabled")
         self.set_btn.configure(state="disabled")
         self._save_settings()
@@ -685,7 +689,7 @@ class App:
     def _run_set(self, s, out, stud, tube, spares, figs):
         try:
             folder = sets_core.generate_set(self.lib, self.sdb, s, out, stud, tube, spares, figs,
-                                            plates=bool(self.plates_var.get()), log=self.log, progress=lambda i, n: self.q.put(("progress", (i, n))))
+                                            plates=bool(self.plates_var.get()), nosupport=self.nosup, log=self.log, progress=lambda i, n: self.q.put(("progress", (i, n))))
             self.q.put(("open", folder))
         except Exception as e:
             self.log(f"Set failed - {e}")
@@ -784,7 +788,8 @@ class App:
                 core.STUD_HEIGHT = h
                 self.mesh_cache.clear()
             self.settings.update(out=self.out_var.get(), stud=self._num(self.stud_var),
-                                 tube=self._num(self.tube_var), stud_h=h, plates=bool(self.plates_var.get()))
+                                 tube=self._num(self.tube_var), stud_h=h, plates=bool(self.plates_var.get()),
+                                 nosupport=bool(self.nosup_var.get()))
             with open(settings_path(), "w") as f:
                 json.dump(self.settings, f, indent=1)
         except Exception:
@@ -911,6 +916,7 @@ class App:
             messagebox.showinfo(APP, "Pick a part from the list (or type a part number in the make list) first.")
             return
         self.busy = True
+        self.nosup = bool(self.nosup_var.get())
         self.gen_btn.configure(state="disabled")
         self._save_settings()
         out, stud, tube = self.out_var.get(), self._num(self.stud_var), self._num(self.tube_var)
@@ -954,7 +960,8 @@ class App:
         for i, (n, copies) in enumerate(nums, 1):
             self.q.put(("progress", (i - 1, len(nums))))
             try:
-                r = core.generate(self.lib, n, out, stud, tube, copies=copies, plates=plates)
+                r = core.generate(self.lib, n, out, stud, tube, copies=copies, plates=plates,
+                                  nosupport=self.nosup)
                 if not r["ok"]:
                     msg = f"{n}: not in the library."
                     if r["suggest"]:
@@ -962,9 +969,9 @@ class App:
                     self.log(msg)
                     continue
                 if r.get("pieces"):
-                    self.log(f'{r["number"]}: {r["desc"]}  ->  separate pieces that go together  [{r["sealed"]}]')
-                    for p, name, k in r["pieces"]:
-                        self.log(f"    {k} x {p} {name}")
+                    self.log(f'{r["number"]}: {r["desc"].lstrip("~=_|")}  ->  separate pieces that go together')
+                    for p, name, k, how in r["pieces"]:
+                        self.log(f"    {k} x {p} {name}  [{how}]")
                     if r["missing"]:
                         self.log("    some pieces are missing from the library: " + ", ".join(r["missing"]))
                     made += 1

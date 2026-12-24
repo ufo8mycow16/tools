@@ -1,4 +1,10 @@
-/* Which way up does a part print without supports?  gcc -O3 -march=native -shared -fPIC overhang.c -o hang.bin -lm
+/* BrickForge's fast bits (Linux: libbricknative.bin is prebuilt; Windows doesn't need them - it has its own repair).
+   gcc -O3 -shared -fPIC bricknative.c -o libbricknative.bin -lm
+
+   1. solid(): what's inside a leaky mesh. LDraw shapes are open where one bit is buried in another, so a ray can miss a
+      wall. Rays along x, y and z each say inside/outside; a ray that enters more often than it leaves went through a hole
+      and doesn't get a vote.
+   2. orient(): which way up does a part print without supports?
    Voxelises a (possibly leaky) mesh, then walks the layers in each of the 6 straight-up orientations.
    A bit of a layer is held up if it is over the layer below or within 2 cells of it (steeper than ~27 degrees),
    or it is a bridge (plastic both sides in a straight line, short enough), or a ledge no deeper than LEDGE. */
@@ -7,7 +13,7 @@
 #include <string.h>
 #include <math.h>
 typedef unsigned char u8;
-static void scan(const float*T,int nt,const double*lo,double h,const int*n,int ax,short*w){
+static void scan(const float*T,int nt,const double*lo,double h,const int*n,int ax,short*w,u8*fr){
   int a=ax,b=(ax+1)%3,c=(ax+2)%3; /* rays along a over grid b,c */
   int nb=n[b],nc=n[c],na=n[a];
   for(int t=0;t<nt;t++){const float*p=T+9*t;
@@ -20,15 +26,22 @@ static void scan(const float*T,int nt,const double*lo,double h,const int*n,int a
       double u=(x*(C[2]-C[0])-(B[2]-B[0])*y)/d,v=((B[1]-B[0])*y-x*(C[1]-C[0]))/d;
       if(u<0||v<0||u+v>1)continue;
       double z=A[0]+u*(A[1]-A[0])+v*(A[2]-A[0]);int k=(int)ceil(z-.5);if(k<0)k=0;if(k>=na)continue;
-      size_t idx[3];idx[a]=k;idx[b]=i;idx[c]=j;w[(idx[0]*n[1]+idx[1])*n[2]+idx[2]]+=d>0?-1:1;}}
+      size_t idx[3];idx[a]=k;idx[b]=i;idx[c]=j;size_t q=(idx[0]*n[1]+idx[1])*n[2]+idx[2];w[q]+=d>0?-1:1;
+      if(fr){double f=(z-(k-.5))*250;fr[q]=f<0?1:f>250?251:(u8)(1.5+f);}}}
 }
 static size_t st(const int*n,int a){return a==0?(size_t)n[1]*n[2]:a==1?n[2]:1;}
-int voxel(const float*T,int nt,const double*lo,double h,const int*n,u8*out){
-  size_t N=(size_t)n[0]*n[1]*n[2];short*w=malloc(N*2);if(!w)return 1;memset(out,0,N);
-  for(int a=0;a<3;a++){memset(w,0,N*2);scan(T,nt,lo,h,n,a,w);
+/* out: 1 inside. fr (may be NULL): 3 grids; where the surface crosses between this cell and the one before it along
+   x, y, z, as 1 + 250 * fraction (0 = no surface there) */
+int solid(const float*T,int nt,const double*lo,double h,const int*n,u8*out,u8*fr){
+  size_t N=(size_t)n[0]*n[1]*n[2];short*w=malloc(N*2);u8*all=calloc(N,1);if(!w||!all)return 1;memset(out,0,N); /* out: good votes in | good votes out<<4 */
+  if(fr)memset(fr,0,3*N);
+  for(int a=0;a<3;a++){memset(w,0,N*2);scan(T,nt,lo,h,n,a,w,fr?fr+a*N:NULL);
     int b=(a+1)%3,c=(a+2)%3;size_t sa=st(n,a),sb=st(n,b),sc=st(n,c);
-    for(int i=0;i<n[b];i++)for(int j=0;j<n[c];j++){size_t p=i*sb+j*sc;int s=0;for(int k=0;k<n[a];k++,p+=sa){s+=w[p];if(s>0)out[p]++;}}}
-  for(size_t i=0;i<N;i++)out[i]=out[i]>=2;free(w);return 0;}
+    for(int i=0;i<n[b];i++)for(int j=0;j<n[c];j++){size_t p0=i*sb+j*sc,p=p0;int t=0,s=0;for(int k=0;k<n[a];k++,p+=sa)t+=w[p];
+      p=p0;for(int k=0;k<n[a];k++,p+=sa){s+=w[p];int in=s!=0;if(!t)out[p]+=in?1:16;else{in=(s>0)+(t-s<0);all[p]+=in;all[p]+=16;}}}}
+  for(size_t i=0;i<N;i++){int in=out[i]&15,no=out[i]>>4,half=all[i]&15,rays=all[i]>>4;
+    if(in!=no)out[i]=in>no;else out[i]=half>rays;}   /* no clear answer: ask the leaky rays, from both ends */
+  free(w);free(all);return 0;}
 /* res: 0 bad area (cells), 1 island cells, 2 bed cells, 3 worst reach (cells), 4 height layers, 5 bridge cells, 6 lowest bad layer, 7 bed box min side */
 /* k0: layer to start on (-1 = first with plastic); skip: layers shaved off the bottom; ledge2/area2: a deeper ledge is
    fine if it is small; pillar: a bit starting in mid-air this close to the bed just gets filled down to it.

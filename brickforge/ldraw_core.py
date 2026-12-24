@@ -641,10 +641,11 @@ def safe_filename(s):
 SEAL_MAX_FACES = 15000   # bigger parts skip our sealer (too slow) and go to Windows repair
 
 
-def make_printable(verts, faces, open_edges):
+def make_printable(verts, faces, open_edges, windows=True):
     """Try to turn the part into one sealed solid.
     1. our own sealer (exact, great for bricks/plates/tiles)
     2. Windows' built-in 3D-print repair (what Bambu Studio's "Fix model" uses)
+    3. our own repair (remesh.py), where Windows isn't there to do it
     Returns (verts, faces, open_edges, how)."""
     if open_edges == 0:
         return verts, faces, 0, "already sealed"
@@ -656,6 +657,8 @@ def make_printable(verts, faces, open_edges):
                 return V2, F2, 0, "sealed"
         except Exception:
             pass
+    if not windows:
+        return verts, faces, open_edges, "not sealed"
     why = ""
     try:
         import winrepair
@@ -670,33 +673,58 @@ def make_printable(verts, faces, open_edges):
             why = "Windows repair failed: " + (winrepair.last_error() or "no reason given")
     except Exception as e:
         why = f"Windows repair failed: {e}"
+    try:
+        import remesh
+        if remesh.available():
+            V2, F2 = remesh.repair(verts, faces)
+            return V2, F2, 0, "sealed (rebuilt)"
+        why += "; own repair not available: " + remesh.WHY
+    except Exception as e:
+        why += f"; own repair failed: {e}"
     return verts, faces, open_edges, "not sealed - Bambu Studio will offer to fix it" + (f" ({why})" if why else "")
 
 
-def generate(lib, number, out_dir, stud_adjust=0.0, tube_adjust=0.0, seal=True, copies=1, plates=True):
-    """Make one STL (or a 3MF build plate with `copies` of it). Returns dict with info for the log."""
-    resolved, sugg = lib.resolve(number)
-    if resolved is None:
-        return {"ok": False, "number": number, "suggest": sugg}
-    desc = lib.description(resolved)
-    comps = lib.components(resolved)
-    if comps and not fixed_part(resolved):
-        return generate_assembly(lib, resolved, out_dir, stud_adjust, tube_adjust, seal, copies, plates)
-    verts, faces, open_edges, missing = part_to_mesh(lib, resolved, stud_adjust, tube_adjust)
-    how = ""
-    if seal:
-        verts, faces, open_edges, how = make_printable(verts, faces, open_edges)
-    fx = fixed_part(resolved)
-    if fx:
-        how = FIXED_NOTES.get(fx, "sealed, prints without supports (upside down)" if fx == "minifig_cup" else
-                              "sealed, joints made to fit and move" if fx.startswith("minifig") else "hand-made fixed version")
-    size = verts.max(axis=0) - verts.min(axis=0)
-    os.makedirs(out_dir, exist_ok=True)
-    path = save_piece(out_dir, safe_filename(f"{resolved} - {desc.lstrip('~=_|')}"),
-                      verts, faces, max(1, int(copies)), f"{resolved} {desc}", plates)
-    return {"ok": True, "number": resolved, "desc": desc, "path": path,
-            "faces": len(faces), "size": size, "open_edges": open_edges, "missing": missing,
-            "sealed": how}
+def solid_part(lib, number, stud=0.0, tube=0.0, seal=True):
+    """(verts, faces, open_edges, how, missing), sealed if at all possible."""
+    V, F, o, miss = part_to_mesh(lib, number, stud, tube)
+    if not seal:
+        return V, F, o, "", miss
+    r = make_printable(V, F, o, windows=False)
+    if r[2]:                    # a few slopes only seal with their underside left the way LDraw joins it
+        V1, F1, o1, _ = part_to_mesh(lib, number, stud, tube, whole_roof=False)
+        r1 = make_printable(V1, F1, o1, windows=False)
+        r = r1 if r1[2] == 0 else make_printable(V, F, o)
+    fx = fixed_part(number)
+    how = r[3] if not fx else FIXED_NOTES.get(fx, "sealed")
+    return r[0], r[1], r[2], how, miss
+
+
+def print_pieces(lib, number, stud=0.0, tube=0.0, seal=True, nosupport=True):
+    """A part as it goes on the bed: [dict(key, V, F, name, how, open, missing, supports)] - two halves if it's cut."""
+    V, F, o, how, miss = solid_part(lib, number, stud, tube, seal)
+    name = lib.description(number).lstrip("~=_|")
+    out, note, code = [(V, F, "")], "", ""
+    if nosupport:
+        import nosupport as ns
+        r = ns.recipe(lib, number)
+        if r:
+            try:
+                out, code = ns.place(V, F, r), r[0]
+                note = ", " + ns.NOTE[code]
+            except Exception as e:
+                note = f", couldn't turn it ({e})"
+    return [dict(key=number + label.replace(" - half ", " "), V=v, F=f, name=name + label, how=how + note, open=o, missing=miss,
+                 supports=code == "s") for v, f, label in out]
+
+
+def write_plates(folder, stem, objects, pieces, title, numbered=False):
+    """Packs pieces [(key, (w, d))] onto as few build plates as it takes. Returns the files."""
+    layout, paths = pack_plates(pieces), []
+    for i, pl in enumerate(layout, 1):
+        name = stem + (f" - plate {i} of {len(layout)}" if numbered or len(layout) > 1 else "")
+        paths.append(os.path.join(folder, safe_filename(name) + ".3mf"))
+        write_3mf(paths[-1], {k: objects[k] for k in {q[0] for q in pl}}, pl, f"{title} plate {i} of {len(layout)}")
+    return paths
 
 
 def assembly_pieces(lib, number, depth=0):
@@ -704,7 +732,7 @@ def assembly_pieces(lib, number, depth=0):
     number = lib.follow_moved(number)
     comps = lib.components(number) if depth < 5 else None
     if not comps or fixed_part(number):
-        return {(minifig_piece(number) or (number,))[0]: 1}
+        return {(minifig_piece(number) or (number,))[0] if depth else number: 1}
     out = {}
     for sub, _, n in comps:
         for p, k in assembly_pieces(lib, sub, depth + 1).items():
@@ -712,39 +740,45 @@ def assembly_pieces(lib, number, depth=0):
     return out
 
 
-def generate_assembly(lib, number, out_dir, stud=0.0, tube=0.0, seal=True, copies=1, plates=True):
-    """An assembly is saved as its separate pieces: laid out on one build plate, or an STL each."""
+def generate(lib, number, out_dir, stud_adjust=0.0, tube_adjust=0.0, seal=True, copies=1, plates=True, nosupport=True):
+    """Makes a part ready to print: an STL for a single piece, a laid-out 3MF build plate when there's more than one
+    (copies, an assembly's separate pieces, two halves). plates=False: STLs only. Returns info for the log."""
+    resolved, sugg = lib.resolve(number)
+    if resolved is None:
+        return {"ok": False, "number": number, "suggest": sugg}
     copies = max(1, int(copies))
-    desc = lib.description(lib.follow_moved(number)).lstrip("~=_|").replace("(Obsolete)", "").strip()
-    stem = safe_filename(f"{number} - {desc}")
-    objects, spots, hows, missing, names, faces, worst = {}, [], [], [], [], 0, 0
-    for p, n in assembly_pieces(lib, number).items():
-        V, F, o, miss = part_to_mesh(lib, p, stud, tube)
-        how = ""
-        if seal:
-            V, F, o, how = make_printable(V, F, o)
-        name = lib.description(p).lstrip("~=_|")
-        objects[p] = (V, F, f"{p} {name}")
-        size = V.max(axis=0) - V.min(axis=0)
-        spots += [(p, (float(size[0]), float(size[1])))] * (n * copies)
-        names.append((p, name, n * copies))
-        hows.append(how)
-        missing += miss
-        faces += len(F)
-        worst = max(worst, o)
+    desc = lib.description(resolved)
+    parts = assembly_pieces(lib, resolved)
+    if len(parts) == 1 and sum(parts.values()) == 1:
+        parts = {resolved: 1}
+    todo = [(q, n * copies) for p, n in parts.items() for q in print_pieces(lib, p, stud_adjust, tube_adjust, seal, nosupport)]
+    clean = desc.lstrip("~=_|") if len(parts) == 1 else \
+        lib.description(lib.follow_moved(resolved)).lstrip("~=_|").replace("(Obsolete)", "").strip()
+    stem = f"{resolved} - {clean}"
     os.makedirs(out_dir, exist_ok=True)
-    if plates:
-        layout = pack_plates(spots)
-        for i, pl in enumerate(layout, 1):
-            path = os.path.join(out_dir, stem + (f" x{copies}" if copies > 1 else "")
-                                + (f" - plate {i} of {len(layout)}" if len(layout) > 1 else "") + ".3mf")
-            write_3mf(path, {k: objects[k] for k in {q[0] for q in pl}}, pl, f"{number} {desc}")
+    first = todo[0][0]
+    if len(todo) == 1 and (copies == 1 or not plates):
+        path = os.path.join(out_dir, safe_filename(stem + (" - NEEDS SUPPORTS" if first["supports"] else "")) + ".stl")
+        write_stl(path, first["V"], first["F"], f"{resolved} {desc}")
+    elif plates:
+        for flag in (False, True):
+            objects, spots = {}, []
+            for q, n in todo:
+                if q["supports"] == flag:
+                    size = q["V"].max(0) - q["V"].min(0)
+                    objects[q["key"]] = (q["V"], q["F"], q["key"] + " " + q["name"])
+                    spots += [(q["key"], (float(size[0]), float(size[1])))] * n
+            if spots:
+                path = write_plates(out_dir, stem + (f" x{copies}" if copies > 1 else "") + (" - NEEDS SUPPORTS" if flag else ""),
+                                    objects, spots, f"{resolved} {clean}")[0]
     else:
-        path = os.path.join(out_dir, stem)
+        path = os.path.join(out_dir, safe_filename(stem))
         os.makedirs(path, exist_ok=True)
-        for p, name, n in names:
-            V, F, title = objects[p]
-            write_stl(os.path.join(path, safe_filename(f"{p} - {name}" + (f" - print {n}" if n > 1 else "")) + ".stl"), V, F, title)
-    return {"ok": True, "number": number, "desc": desc, "path": path, "faces": faces, "size": None,
-            "open_edges": worst, "missing": missing, "pieces": names,
-            "sealed": "sealed" if worst == 0 else next(h for h in hows if h.startswith(("not", "Windows")))}
+        for q, n in todo:
+            write_stl(os.path.join(path, safe_filename(f'{q["key"]} - {q["name"]}' + (f" - print {n}" if n > 1 else "")
+                                                       + (" - NEEDS SUPPORTS" if q["supports"] else "")) + ".stl"), q["V"], q["F"], q["key"])
+    worst = max(todo, key=lambda t: t[0]["open"])[0]
+    return {"ok": True, "number": resolved, "desc": desc if len(parts) == 1 else clean, "path": path,
+            "faces": sum(len(q["F"]) for q, _ in todo), "size": first["V"].max(0) - first["V"].min(0), "open_edges": worst["open"],
+            "missing": sorted({m for q, _ in todo for m in q["missing"]}), "sealed": worst["how"],
+            "pieces": [(q["key"], q["name"], n, q["how"]) for q, n in todo] if len(todo) > 1 else None}
