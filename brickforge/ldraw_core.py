@@ -430,7 +430,7 @@ def fixed_part(number):
 UNDERSIDE_CLEARANCE = 0.25   # mm of room above a stud tip when the piece below is pushed home
 
 
-def deepen_underside(verts, faces):
+def deepen_underside(verts, faces, whole_roof=True):
     """LDraw draws a plate's underside only 1.6 mm deep - exactly as deep as its studs are tall - so
     with real-height studs (1.7 mm) and a printer's slightly fat top surfaces, stacked plates and tiles
     sat on their stud tips and left a gap (Dave, Nov 2026). Real LEGO plates are hollowed deeper. This
@@ -467,13 +467,16 @@ def deepen_underside(verts, faces):
         roof_area = 0.0
         # move every corner at this height that has nothing above it (roof, tube tops, inner walls)
         at = np.isclose(v[:, 2], zr, atol=1e-4) & (vmaxz <= zr + 1e-4)
+        # ...and every corner of the roof itself, or it ends up slanted (round plates, curved slopes: v2.8)
+        if whole_roof:
+            at[np.unique(faces[group[roof]])] = True
         if at.sum() == 0:
             continue
         v[at, 2] = target
     return v
 
 
-def part_to_mesh(lib, number, stud_adjust=0.0, tube_adjust=0.0, fixed=True):
+def part_to_mesh(lib, number, stud_adjust=0.0, tube_adjust=0.0, fixed=True, whole_roof=True):
     fx = fixed_part(number) if fixed else None
     if fx:
         d = np.load(_fixed_path(fx))
@@ -489,7 +492,7 @@ def part_to_mesh(lib, number, stud_adjust=0.0, tube_adjust=0.0, fixed=True):
     t[..., 2] = -tris[..., 1]
     t *= LDU
     verts, faces, open_edges = clean_mesh(t)
-    verts = deepen_underside(verts, faces)
+    verts = deepen_underside(verts, faces, whole_roof)
     # sit it on the bed, centred
     mn, mx = verts.min(axis=0), verts.max(axis=0)
     verts = verts - [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mn[2]]

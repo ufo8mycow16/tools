@@ -21,12 +21,15 @@ def grid(V, F, h=0.2, cap=6e7):
     return g, n, h
 
 
-def look(G, way, skip=0, k0=-1):
+def look(G, way, skip=0, k0=-1, mark=None):
     g, n, h = G
     ax, s = WAYS[way]
     r = np.zeros(10)
+    if mark is None:
+        mark = np.zeros(int(n[(ax + 1) % 3]) * int(n[(ax + 2) % 3]), np.uint8)
     q = lambda mm: int(round(mm / h))
-    LIB.orient(P(g, ctypes.c_ubyte), P(n, ctypes.c_int), ax, s, int(k0), int(skip), q(1.0), q(1.8), int(5 / h / h), q(2.0), q(10), P(r, ctypes.c_double))
+    LIB.orient(P(g, ctypes.c_ubyte), P(n, ctypes.c_int), ax, s, int(k0), int(skip), q(1.0), q(1.8), int(5 / h / h), q(2.0), q(10),
+               P(r, ctypes.c_double), P(mark, ctypes.c_ubyte))
     a = h * h
     return dict(way=way, bad=round(r[0] * a, 2), island=round(r[1] * a, 2), lump=round(r[9] * a, 2), bed=round(r[2] * a, 1), reach=round(r[3] * h, 1),
                 height=round(r[4] * h, 1), foot=round(r[7] * h, 1), fill=round(r[8] * a, 2), shave=round(skip * h, 2))
@@ -38,12 +41,12 @@ def steady(r, vol):
 
 def fine(r):
     """A few small droops (or specks inside that catch on the next layers) are fine if the part isn't altered."""
-    return r["bad"] <= OK or (r["bad"] <= 5 and r["lump"] <= 1.0 and not r["shave"] and not r.get("tip"))
+    return r["bad"] <= OK or (r["bad"] - r["island"] <= 5 and r["island"] <= 10 and r["lump"] <= 2.0 and not r["shave"] and not r.get("tip"))
 
 
 def score(r):
     """Among ways that need no supports: a good wide foot, not tall, altered as little as possible."""
-    return (r["bed"] ** .5 - .25 * r["height"] - (1.5 + 8 * r["shave"] if r["shave"] else 0) - (1 if r["fill"] else 0) - .5 * r["bad"]
+    return (r["bed"] ** .5 - .25 * r["height"] - (1.5 + 8 * r["shave"] if r["shave"] else 0) - (1 + .4 * r["fill"] if r["fill"] and r["way"] != "up" else 0) - .5 * r["bad"]
             - (2.5 if r.get("tip") else 0) - (4 if r["foot"] < 1.5 else 0) + (3 if r["way"] == "up" and not r.get("tip") else 0))
 
 
@@ -53,31 +56,23 @@ def tip(V, axis):
     return W
 
 
-def pillars(G, way, skip=0, k0=-1, pillar=2.0):
-    """Boxes [x0, y0, x1, y1, z] (mm, print position: corner of the part's box at 0,0, bed at z 0) to fill in under
-    bits that start in mid-air just above the bed."""
-    from scipy import ndimage
+def pillars(G, way, skip=0, k0=-1):
+    """Boxes to fill in under bits that start in mid-air just above the bed: [b0, c0, b1, c1, z] in mm - b, c are the
+    axes after the one pointing up (x->y,z  y->z,x  z->x,y) from the part's low corner, z is height off the bed."""
     g, n, h = G
-    ax, s = WAYS[way]
-    A = np.moveaxis(g, ax, 0)                       # layers first, then the other two axes in order
-    if s < 0:
-        A = A[::-1]
-    A = A[k0 if k0 >= 0 else int(np.argmax(A.reshape(len(A), -1).sum(1) >= 4)):][skip:]
+    ax = WAYS[way][0]
+    m = np.zeros((int(n[(ax + 1) % 3]), int(n[(ax + 2) % 3])), np.uint8)
+    look(G, way, skip, k0, m)
     boxes = []
-    for k in range(1, min(len(A), int(round(pillar / h)) + 2)):
-        lab, m = ndimage.label(A[k], np.ones((3, 3)))
-        held = set(np.unique(lab[(A[k - 1] > 0) & (A[k] > 0)]))
-        for i in range(1, m + 1):
-            if i in held:
-                continue
-            q = lab == i; live = {}
-            for x in range(q.shape[0] + 1):         # runs per row, merged while they repeat
-                d = np.diff(np.r_[0, q[x].astype(int), 0]) if x < q.shape[0] else np.zeros(1)
-                runs = set(zip(np.nonzero(d == 1)[0], np.nonzero(d == -1)[0]))
-                for r in [r for r in live if r not in runs]:
-                    boxes.append([round(float(v), 2) for v in (live.pop(r) * h, r[0] * h, x * h, r[1] * h, (k + .5) * h)])
-                for r in runs:
-                    live.setdefault(r, x)
+    for k in np.unique(m[m > 0]):
+        q = m == k; live = {}
+        for x in range(q.shape[0] + 1):             # runs per row, merged while they repeat
+            d = np.diff(np.r_[0, q[x].astype(int), 0]) if x < q.shape[0] else np.zeros(1)
+            runs = set(zip(np.nonzero(d == 1)[0], np.nonzero(d == -1)[0]))
+            for r in [r for r in live if r not in runs]:
+                boxes.append([round(float(v), 2) for v in (live.pop(r) * h, r[0] * h, x * h, r[1] * h, (k + .5) * h)])
+            for r in runs:
+                live.setdefault(r, x)
     return boxes
 
 
@@ -91,12 +86,13 @@ def best(V, F, halves=True):
     if fine(up) and steady(up, vol) and not up["fill"]:
         return dict(fix="none", up=up)
     tried = [look(G, w, s) for w in WAYS for s in SHAVES]
-    good = [r for r in tried if fine(r) and steady(r, vol)]
+    tame = lambda r: r["way"] == "up" and not r.get("tip") or r["fill"] <= 12    # filling a lot would show
+    good = [r for r in tried if fine(r) and steady(r, vol) and tame(r)]
     if not any(r["shave"] == 0 and r["bed"] > 4 for r in good):
         for ax in range(3):
             GT = grid(tip(V, ax), F)
             tried_t = [dict(look(GT, w, s), tip="xyz"[ax]) for w in WAYS if WAYS[w][0] != ax for s in SHAVES]
-            good += [r for r in tried_t if fine(r) and steady(r, vol)]
+            good += [r for r in tried_t if fine(r) and steady(r, vol) and tame(r)]
     if good:
         r = max(good, key=score)
         if r["fill"]:
