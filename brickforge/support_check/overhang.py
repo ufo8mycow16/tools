@@ -78,9 +78,9 @@ def pillars(G, way, skip=0, k0=-1):
     return boxes
 
 
-def best(V, F, place):
+def best(V, F, place, allowed=lambda way, tip, shave: True):
     """What the part needs, as a nosupport.py recipe: None (fine as it is), ["t"...] turn, ["c"...] cut or ["s"...] supports.
-    Ideas come from one grid of the part; each is then made for real with place(V, F, recipe) and checked again."""
+    allowed says how much may come off which side without spoiling the fit. Ideas come from one grid of the part; each is then made for real with place(V, F, recipe) and checked again."""
     G = grid(V, F)
     g, n, h = G
     vol = float(g.sum()) * h ** 3
@@ -99,14 +99,14 @@ def best(V, F, place):
         return good and all(steady(r, vol / len(rs)) for r in rs) and rs[0]
 
     tame = lambda r: r["way"] == "up" and not r.get("tip") or r["fill"] <= 12    # filling a lot would show
-    tried = [look(G, w, s) for w in WAYS for s in SHAVES]
+    tried = [look(G, w, s) for w in WAYS for s in SHAVES if allowed(w, "", s * h)]
     grids = {"": G}
     straight = [r for r in tried if fine(r) and steady(r, vol) and tame(r)]
     for ax in range(4):                                       # tip it only if nothing simpler really works
         if ax:
             a = "xyz"[ax - 1]
             grids[a] = grid(tip(V, ax - 1), F)
-            straight += [r for r in (dict(look(grids[a], w, s), tip=a) for w in WAYS if WAYS[w][0] != ax - 1 for s in SHAVES)
+            straight += [r for r in (dict(look(grids[a], w, s), tip=a) for w in WAYS if WAYS[w][0] != ax - 1 for s in SHAVES if allowed(w, a, s * h))
                          if fine(r) and steady(r, vol) and tame(r)]
             if ax < 3:
                 continue
@@ -117,6 +117,13 @@ def best(V, F, place):
             w = works(rec)
             if w and (ax or (w["bed"] > 4 and score(dict(w, way=r["way"], shave=r["shave"])) > 0)):
                 return rec, w
+    # a bit more off the bottom (up to 1 mm) beats gluing two halves
+    deep = [r for r in (look(G, w, s) for w in WAYS for s in (3, 4, 5) if allowed(w, "", s * h)) if fine(r) and steady(r, vol) and tame(r)]
+    for r in sorted(deep, key=score, reverse=True)[:6]:
+        rec = ["t", r["way"], "", r["shave"], pillars(G, r["way"], int(round(r["shave"] / h))) if r["fill"] else []]
+        w = works(rec)
+        if w:
+            return rec, w
     c = []
     for w in ("up", "front", "left"):
         ax, back = WAYS[w][0], {"up": "down", "front": "back", "left": "right"}[w]
