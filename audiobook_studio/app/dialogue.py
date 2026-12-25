@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 import re
 
 from . import cast
-from .textproc import split_sentences, chunk
+from .textproc import split_sentences, chunk, has_words
 
 SAID = ('said', 'says', 'asked', 'asks', 'replied', 'replies', 'answered', 'answers', 'whispered', 'whispers',
         'shouted', 'shouts', 'yelled', 'yells', 'muttered', 'mutters', 'murmured', 'murmurs', 'snapped', 'snaps',
@@ -55,7 +55,13 @@ def _runs(text, style, carry_open):
     i = 0
     starts_with_open = text.lstrip().startswith(o)
     if carry_open and not starts_with_open:
-        inside = True  # unusual; most books re-open the quote
+        # Really still talking only if this paragraph closes the quote; otherwise the book just lost a closing
+        # quote mark, and carrying on would swap narration and dialogue from here.
+        first_c, first_o = text.find(c), text.find(o)
+        if style == 'straight':
+            inside = text.count(o) % 2 == 1
+        else:
+            inside = first_c >= 0 and (first_o < 0 or first_c < first_o)
     while i < len(text):
         ch = text[i]
         if style == 'single' and ch == c and inside:
@@ -125,8 +131,8 @@ def segment_chapter(blocks, style, limit):
         runs, unclosed = _runs(b['text'], style, carry)
         for ri, (is_dlg, t) in enumerate(runs):
             t = t.strip()
-            if not t:
-                continue
+            if not has_words(t):
+                continue  # stray quote marks from a bad scan
             if is_dlg:
                 # a speech carried on from an unclosed quote in the paragraph before keeps its id
                 if not (ri == 0 and carry and qid):
@@ -381,7 +387,12 @@ def rule_emotion(narr_near):
 
 
 def rule_sound(narr_near):
+    """Only when the speech tag itself says so ("Kirk laughed."), not for any mention of laughing nearby."""
+    m = re.match(r'^\W*(?:' + NAME_RX + r'|' + PRONOUN_RX + r')?\s*(?:\w+ly\s+)?(\w+(?:\s+(?:his|her|their)\s+throat)?)',
+                 narr_near)
+    if not m:
+        return ''
     for rx, tag in SOUND_RULES:
-        if re.search(rx, narr_near, re.I):
+        if re.search(rx, m.group(1), re.I):
             return tag
     return ''

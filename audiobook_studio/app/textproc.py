@@ -129,12 +129,37 @@ def apply_pronunciations(text, rules):
     return text
 
 
+def has_words(text):
+    """False for a lone quote mark, dots or dashes. Turbo answers those with its own "You need to add some text
+    for me to talk", so they must never be sent."""
+    return bool(re.search(r'[^\W_]', text or ''))
+
+
+_CW = r"(?:[A-Z][A-Z']+|[AI])(?![\w'])(?!\.[A-Z])"
+_CAPS = re.compile(r"(?<![\w.'])" + _CW + r"(?:[ ,\-.?!]+" + _CW + r")+")
+
+
+def _calm_capitals(t):
+    """Chapters that open "SULU CROUCHED LOW" and on-screen messages: Turbo spells out or shouts capitals."""
+    def fix(m):
+        if not re.search(r"[A-Z']{4,}", m.group(0)):
+            return m.group(0)
+        return re.sub(r"[A-Z][A-Z']+", word, m.group(0))
+
+    def word(w):
+        return w.group(0) if re.fullmatch(r'[IVX]+', w.group(0)) else w.group(0).capitalize()
+    return re.sub(r"\b[A-Z]{4,}\b", word, _CAPS.sub(fix, t))
+
+
 def speakable(text):
     """What Turbo is actually given: no curly quotes round dialogue, no stray symbols it would read out."""
     t = text.strip()
     t = t.strip('"“”').strip()
     t = t.replace('“', '').replace('”', '').replace('"', '')
     t = t.replace('‘', "'").replace('’', "'")
+    t = _calm_capitals(t)
+    t = t.replace("'ss ", "'s ").replace('>', ' ')
+    t = re.sub(r'^[\s.]+(?=[^\W_])', '', t)       # "...hull breach" - leading dots make Turbo mumble
     t = re.sub(r'\s*—\s*', ', ', t)          # em dash -> a comma pause
     t = re.sub(r'(^|\s)[*_~#]+|[*_~#]+(\s|$)', r'\1\2', t)
     t = re.sub(r'\s+([,.!?;:])', r'\1', t)

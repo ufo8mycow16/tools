@@ -104,6 +104,8 @@ def run_rule_attribution(book_id, keep_existing=True):
                 continue
             near = ' '.join(x['display'] for x in segs[max(0, i - 1):i + 2]
                             if x['kind'] == 'narration' and x['para'] == s['para'])
+            after = ' '.join(x['display'] for x in segs[i + 1:i + 2]
+                             if x['kind'] == 'narration' and x['para'] == s['para'])
             if s['speaker_source'] == 'manual':
                 continue
             if s['speaker_source'] == 'gemma':
@@ -111,7 +113,7 @@ def run_rule_attribution(book_id, keep_existing=True):
                 if s.get('rule_how') == 'tag' and s.get('rule_speaker') and s['rule_speaker'] != s['speaker']:
                     overrides.append((s['rule_speaker'], s['id']))
                 continue
-            rows.append((s['speaker'], s['speaker_source'], dialogue.rule_emotion(near), dialogue.rule_sound(near),
+            rows.append((s['speaker'], s['speaker_source'], dialogue.rule_emotion(near), dialogue.rule_sound(after),
                          s['id']))
         with db.connect() as con:
             con.executemany('UPDATE segments SET speaker=?, speaker_source=?, emotion=?, sound=? WHERE id=?', rows)

@@ -207,7 +207,10 @@ def generate_chapter(chapter_id, book, chars, rules, progress=None, cancelled=la
     for i, s in enumerate(segs):
         if cancelled():
             return False
-        if s['kind'] == 'break' or not s['text'].strip():
+        if s['kind'] == 'break' or not textproc.has_words(s['text']):
+            if s['audio']:
+                db.update('segments', s['id'], {'audio': '', 'audio_hash': '', 'duration': 0})
+                made += 1
             continue
         v, prompt, h = prompt_for(s, book, chars, rules)
         if not v:
