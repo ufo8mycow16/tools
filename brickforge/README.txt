@@ -79,3 +79,17 @@ PRINTING WITHOUT SUPPORTS (v2.8)
   own plate or file marked NEEDS SUPPORTS.
 - Untick "Turn, trim or cut pieces..." to get everything the plain way.
 - On Linux BrickForge now mends leaky shapes itself (no Windows repair needed).
+
+MINIFIG HEADS IN COLOUR (v2.9 - needs an AMS)
+- Printed heads come out with their real faces, each colour set 0.8 mm into the
+  head and already on its own filament. Whole sets get a "Heads in colour" folder;
+  a head made on its own ends in "- COLOUR.3mf". Open it in Bambu Studio as a project.
+- Lines too fine for a 0.4 nozzle are thickened just enough to print.
+- The parts library has about 400 faces. A head whose face isn't in it prints blank and
+  is listed under HEADS WITH NO FACE in the set's Parts list.
+- Untick "print the faces in colour" for plain heads (no AMS).
+
+MINIFIG NECKS (v2.9)
+- Necks are 5.05 mm so real LEGO heads grip (they were 4.76 and loose). Printed heads
+  get a hole to match. Set "Minifig neck" to 4.76 to make heads for torsos printed
+  before v2.9.

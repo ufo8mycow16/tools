@@ -404,6 +404,48 @@ def minifig_piece(number):
     return MINIFIG.get(m.group(1)) if m else None
 
 
+# Neck fit (v2.9): the old 4.76 mm neck was really loose in real LEGO heads (Glen, Dec 2026). The neck is now this
+# wide, and the hole in printed heads is opened to the same size - the pairing that already worked at 4.76.
+NECK_DIA = 5.05         # matches the +0.25 mm his studs need on the same printer
+OLD_NECK = 4.76
+HEADS = re.compile(r"^(3626[a-c]?|28621)(p[0-9a-z]+|d[0-9a-z]+)?$")
+
+
+def _solid(V, F):
+    import manifold3d as m3
+    m = m3.Manifold(m3.Mesh(np.asarray(V, np.float32), np.asarray(F, np.uint32)))
+    if m.status() != m3.Error.NoError or m.is_empty():
+        raise ValueError("not solid")
+    return m
+
+
+def _mesh_of(m):
+    me = m.to_mesh()
+    return np.asarray(me.vert_properties[:, :3], float), np.asarray(me.tri_verts, np.int64)
+
+
+def fit_neck(V, F, dia=None):
+    """The torso with a clean round neck this wide, and a bevel so the head finds it."""
+    import manifold3d as m3
+    r, top = (dia or NECK_DIA) / 2, V[:, 2].max()
+    base = top - 4.8                                       # shoulders
+    C = m3.Manifold.cylinder
+    m = _solid(V, F).trim_by_plane((0, 0, -1), -(base + .02))
+    m = m + C(4.8 + .4 - .3, r, r, 96).translate([0, 0, base - .4]) + C(.3, r, r - .3, 96).translate([0, 0, top - .3])
+    return _mesh_of(m)
+
+
+def fit_head_hole(V, F, dia=None):
+    """A head (z up, on the bed) with its hole opened to take that neck."""
+    import manifold3d as m3
+    r = (dia or NECK_DIA) / 2
+    if 2 * r <= OLD_NECK + .01:                            # the library's own hole already suits the old neck
+        return V, F
+    C = m3.Manifold.cylinder
+    m = _solid(V, F)
+    return _mesh_of(m - C(7.5, r, r, 96).translate([0, 0, -.1]) - C(.4, r + .3, r - .1, 96).translate([0, 0, -.1]))
+
+
 PREVIEW_STANDIN = {"windscreen_2x6x2_vertical_frame": "17454"}   # light library version for the preview
 
 
@@ -480,7 +522,13 @@ def part_to_mesh(lib, number, stud_adjust=0.0, tube_adjust=0.0, fixed=True, whol
     fx = fixed_part(number) if fixed else None
     if fx:
         d = np.load(_fixed_path(fx))
-        return d["v"].astype(float), d["f"].astype(np.int64), 0, []
+        V, F = d["v"].astype(float), d["f"].astype(np.int64)
+        if fx == "minifig_torso":
+            try:
+                V, F = fit_neck(V, F)
+            except Exception:                              # no manifold3d: the saved torso has the standard neck
+                pass
+        return V, F, 0, []
     fl = Flattener(lib, stud_adjust, tube_adjust)
     tris = fl.flatten(number + ".dat")
     if len(tris) == 0:
@@ -694,6 +742,11 @@ def solid_part(lib, number, stud=0.0, tube=0.0, seal=True):
         V1, F1, o1, _ = part_to_mesh(lib, number, stud, tube, whole_roof=False)
         r1 = make_printable(V1, F1, o1, windows=False)
         r = r1 if r1[2] == 0 else make_printable(V, F, o, exact=False)
+    if HEADS.match(number.lower()):
+        try:
+            r = (*fit_head_hole(r[0], r[1]), 0, r[3])
+        except Exception:
+            pass
     fx = fixed_part(number)
     how = r[3] if not fx else FIXED_NOTES.get(fx, "sealed")
     return r[0], r[1], r[2], how, miss
@@ -740,7 +793,25 @@ def assembly_pieces(lib, number, depth=0):
     return out
 
 
-def generate(lib, number, out_dir, stud_adjust=0.0, tube_adjust=0.0, seal=True, copies=1, plates=True, nosupport=True):
+def _colour_head(lib, number, desc, out_dir, stud, tube, copies):
+    """A printed minifig head as a multicolour Bambu Studio project, or None if it isn't one."""
+    import heads
+    if not heads.plain_head(number) or not heads.available():
+        return None
+    parts = heads.head_parts(lib, number, stud=stud, tube=tube)
+    if not parts:
+        return None
+    os.makedirs(out_dir, exist_ok=True)
+    clean = desc.lstrip("~=_|")
+    path = os.path.join(out_dir, safe_filename(f"{number} - {clean}" + (f" x{copies}" if copies > 1 else "") + " - COLOUR") + ".3mf")
+    used = heads.write_project(path, [(f"{number} {clean}", parts, copies)], clean)
+    V = np.vstack([p[2] for p in parts])
+    return {"ok": True, "number": number, "desc": desc, "path": path, "faces": sum(len(p[3]) for p in parts),
+            "size": V.max(0) - V.min(0), "open_edges": 0, "missing": [], "pieces": None,
+            "sealed": "in colour: " + ", ".join(f"{i} {n}" for i, (n, _) in enumerate(used, 1))}
+
+
+def generate(lib, number, out_dir, stud_adjust=0.0, tube_adjust=0.0, seal=True, copies=1, plates=True, nosupport=True, faces=False):
     """Makes a part ready to print: an STL for a single piece, a laid-out 3MF build plate when there's more than one
     (copies, an assembly's separate pieces, two halves). plates=False: STLs only. Returns info for the log."""
     resolved, sugg = lib.resolve(number)
@@ -748,6 +819,10 @@ def generate(lib, number, out_dir, stud_adjust=0.0, tube_adjust=0.0, seal=True, 
         return {"ok": False, "number": number, "suggest": sugg}
     copies = max(1, int(copies))
     desc = lib.description(resolved)
+    if faces:
+        r = _colour_head(lib, resolved, desc, out_dir, stud_adjust, tube_adjust, copies)
+        if r:
+            return r
     parts = assembly_pieces(lib, resolved)
     if len(parts) == 1 and sum(parts.values()) == 1:
         parts = {resolved: 1}

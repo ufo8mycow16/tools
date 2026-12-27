@@ -118,7 +118,7 @@ def torso(lib):
         cy = (M.cylinder(2.0, 2.12, 2.12, 72).translate([0, 0, -1.0]).rotate([0, 90, 0]).rotate([0, 0, ang])
               .translate([14.543 * .4, 9.05 * .4, 0]))
         m -= cy if sx > 0 else cy.mirror([1, 0, 0])
-    return m
+    return m                             # v2.9: the neck is then rebuilt by ldraw_core.fit_neck (also in the saved npz)
 
 
 def hand(lib):

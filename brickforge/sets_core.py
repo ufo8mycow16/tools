@@ -204,15 +204,30 @@ def unprintable_reason(row):
 
 
 def generate_set(lib, sdb, set_num, out_dir, stud=0.0, tube=0.0, spares=False, minifigs=True,
-                 seal=True, log=print, progress=None, cancel=None, plates=True, nosupport=True):
+                 seal=True, log=print, progress=None, cancel=None, plates=True, nosupport=True, faces=False):
     info = sdb.info(set_num)
     rows = sdb.contents(set_num, spares, minifigs)
     folder = os.path.join(out_dir, core.safe_filename(f"{set_num} - {info[1]}"))
     os.makedirs(folder, exist_ok=True)
     # group by LDraw shape + colour (two catalogue numbers can share one shape)
     groups = defaultdict(lambda: dict(qty=0, names=set(), rbs=set()))
-    skipped = []
+    skipped, colour_heads, blank = [], {}, []
+    if faces:
+        import heads
+        faces = heads.available()
+        if not faces:
+            log("Faces can't be done in colour here: " + heads.WHY)
     for r in rows:
+        if faces and (heads.is_printed_head(r["rb"]) or heads.plain_head(r["ld"] or "")):
+            face = heads.face_for(r["rb"], r["ld"])
+            if face and lib.has_part(face + ".dat"):
+                k = (face, r["color"])
+                if k in colour_heads:
+                    colour_heads[k]["qty"] += r["qty"]
+                else:
+                    colour_heads[k] = dict(r)
+                continue
+            blank.append(r)
         if r["ld"] is None or unprintable_reason(r).startswith("metal"):
             skipped.append(r)
             continue
@@ -220,6 +235,19 @@ def generate_set(lib, sdb, set_num, out_dir, stud=0.0, tube=0.0, spares=False, m
         g["qty"] += r["qty"]
         g["names"].add(r["name"])
         g["rbs"].add(r["rb"])
+    head_plates, head_lines = [], []
+    for (face, colour), r in colour_heads.items():
+        try:
+            parts = heads.head_parts(lib, face, (colour, "#" + r["rgb"]), stud, tube)
+        except Exception as e:
+            log(f"  {face}: couldn't do the face in colour - {e}")
+            parts = None
+        if parts:
+            head_plates.append((f"{face} {r['name']}", parts, r["qty"]))
+        else:                                    # print it plain rather than leave it out
+            blank.append(r)
+            g = groups[(lib.follow_moved(r["ld"] or face), colour)]
+            g["qty"] += r["qty"]; g["names"].add(r["name"]); g["rbs"].add(r["rb"])
     shapes = sorted({ld for ld, _ in groups})
     meshes = {}
     done = 0
@@ -269,6 +297,17 @@ def generate_set(lib, sdb, set_num, out_dir, stud=0.0, tube=0.0, spares=False, m
                 label = colour + (" - NEEDS SUPPORTS" if flag else "")
                 n = len(core.write_plates(cdir, label, objects, pieces, f"{set_num} {label}", numbered=True))
                 plate_lines.append(f"  {label:<40} {n} plate(s), {len(pieces)} pieces")
+    if head_plates:
+        hdir = os.path.join(folder, "Heads in colour")
+        os.makedirs(hdir, exist_ok=True)
+        sheets = heads.plates(head_plates)
+        for i, sheet in enumerate(sheets, 1):
+            used = heads.write_project(os.path.join(hdir, f"Heads in colour - plate {i} of {len(sheets)}.3mf"), sheet, f"{set_num} heads")
+            n = sum(h[2] for h in sheet)
+            done += n
+            head_lines.append(f"  Plate {i} of {len(sheets)}: {n} head(s) - filaments " + ", ".join(f"{k} = {c}" for k, (c, _) in enumerate(used, 1)))
+            head_lines += [f"    {q:4d} x  {name}" for name, _, q in sheet]
+        log(f"{sum(h[2] for h in head_plates)} heads with their faces in colour, on {len(sheets)} plate(s) in 'Heads in colour'")
     if progress:
         progress(len(shapes), len(shapes))
     # parts list
@@ -281,6 +320,12 @@ def generate_set(lib, sdb, set_num, out_dir, stud=0.0, tube=0.0, spares=False, m
         if plate_lines:
             f.write("BUILD PLATES (one colour at a time - open a plate in Bambu Studio and print):\n")
             f.write("\n".join(plate_lines) + "\n\n")
+        if head_lines:
+            f.write("HEADS IN COLOUR (several filaments - use the AMS; each colour is already on its own filament):\n")
+            f.write("\n".join(head_lines) + "\n\n")
+        if blank:
+            f.write("HEADS WITH NO FACE - the parts library doesn't have these faces drawn, so they print blank:\n")
+            f.write("\n".join(f"  {r['qty']:4d} x  {r['color']:<22} {r['name']}" for r in blank) + "\n\n")
         f.write(f"PRINTED - {done} pieces, sorted into a folder per colour:\n")
         f.write("\n".join(lines) + "\n")
         warn = [r for r in rows if r["ld"] and unprintable_reason(r) and not unprintable_reason(r).startswith("metal")]
@@ -293,6 +338,8 @@ def generate_set(lib, sdb, set_num, out_dir, stud=0.0, tube=0.0, spares=False, m
             for r in skipped:
                 f.write(f"  {r['qty']:4d} x  {r['color']:<22} {r['name']}  - {unprintable_reason(r)}\n")
     log(f"Done - {done} pieces in {len(groups)} files, sorted by colour, in {folder}")
+    if blank:
+        log("Blank heads, because the library doesn't have these faces: " + ", ".join(f"{r['qty']} x {r['name']}" for r in blank))
     if skipped:
         log("Not printed: " + ", ".join(f"{r['qty']} x {r['name']}" for r in skipped))
     return folder
