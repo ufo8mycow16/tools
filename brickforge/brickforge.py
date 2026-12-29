@@ -12,7 +12,7 @@ import ldraw_core as core
 import sets_core
 
 APP = "BrickForge"
-VERSION = "3.0"
+VERSION = "3.1"
 ALL = "All categories"
 
 

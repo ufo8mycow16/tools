@@ -99,3 +99,8 @@ SITTING FLUSH (v3.0)
   go all the way down on real LEGO as well as on printed pieces.
 - Loose on real LEGO? Raise Tube size: LDraw draws the tubes 6.4 mm, real ones are
   about 6.5. Print "BrickForge fit test.3mf" to find the number that grips.
+
+STRONGER TUBES (v3.1)
+- The tubes under bricks and slopes are filled in above where a stud reaches, and
+  joined firmly to the part, so they don't snap off when you pull pieces apart.
+- If the log says CAREFUL, that part has a loose bit inside (a few rare shapes).

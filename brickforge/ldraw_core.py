@@ -510,7 +510,9 @@ def deepen_underside(verts, faces, whole_roof=True):
         # go the full way up only if there's a good solid top over all of it (not under a slope)
         top = pts.reshape(len(group), -1, 3)[roof].reshape(-1, 3)
         top[:, 2] = high + 0.75
-        target = high if occ.inside(top).mean() > 0.97 and occ.inside(top - [0, 0, 0.4]).mean() > 0.97 else low
+        if occ.inside(top).mean() <= 0.97 or occ.inside(top - [0, 0, 0.4]).mean() <= 0.97:
+            continue                                       # stud_pockets() does these: moving corners here tore the
+        target = high                                      # front tubes off the slopes (3297, Dave, Dec 2026)
         # the top must stay at least 0.8 mm thick over the new roof
         if zmax - target < 0.8 + STUD_HEIGHT * (zmax - zmin > 3.2 + STUD_HEIGHT - 0.3 and False):
             continue
@@ -560,6 +562,73 @@ def stud_pockets(V, F):
     if len(bits) > len(m.decompose()):                             # crumbs left between two cuts
         bits = [b for b in bits if b.volume() > .05]
         out = m3.Manifold.batch_boolean(bits, m3.OpType.Add) if len(bits) > 1 else bits[0]
+    return _mesh_of(out)
+
+
+def tube_posts(V, F):
+    """Stronger tubes (v3.1): above the bit a stud can reach, tall thin tubes are filled in and joined firmly to the
+    ceiling, so they don't snap off when a printed piece is pulled apart. The bottom POCKET_TOP mm stays hollow."""
+    import manifold3d as m3
+    m = _solid(V, F)
+    mn, mx = V.min(0), V.max(0)
+    if mx[2] < 5.5:
+        return V, F
+    cyl = lambda x, y, r, z0, z1: m3.Manifold.cylinder(z1 - z0, r, r, 48).translate([x, y, z0])
+
+    def ring(x, y, z0, z1):
+        g = cyl(x, y, 3.0, z0, z1) - cyl(x, y, 2.65, z0 - .1, z1 + .1)
+        return (g ^ m).volume() / g.volume()
+    add = []
+    for x in np.arange(mn[0] + 4, mx[0] - 3.9, 4):
+        for y in np.arange(mn[1] + 4, mx[1] - 3.9, 4):
+            if (m ^ cyl(x, y, 2.2, .3, 1.5)).volume() > .02 or ring(x, y, .3, 1.5) < .97:
+                continue                                           # not a tube
+            low = POCKET_TOP
+            while low < mx[2] and (m ^ cyl(x, y, 2.2, low, low + .2)).volume() < .01:
+                low += .2
+            if low < POCKET_TOP + .5 or low > mx[2] - 1 or min(ring(x, y, z, z + .1) for z in np.arange(1.5, low, .4)) < .8:
+                continue                                           # nothing to fill, open at the top, or a hole across it
+            for bit in (cyl(x, y, 3.0, POCKET_TOP, mx[2] + 1) - m).decompose():
+                b = bit.bounding_box()
+                if b[2] < low and b[5] < mx[2] - .4:
+                    up = bit.translate([0, 0, .4])
+                    add.append(bit)
+                    if ((up - m) - bit).volume() < .05:            # there's ceiling above to bite into
+                        add.append(up)
+    if not add:
+        return V, F
+    m = m + m3.Manifold.batch_boolean(add, m3.OpType.Add)
+    bits = m.decompose()
+    if len(bits) > 1 and not any(b.volume() < -.05 for b in bits):  # sweep out invisible crumbs
+        big = [b for b in bits if b.volume() > .05]
+        m = m3.Manifold.batch_boolean(big, m3.OpType.Add) if len(big) > 1 else big[0]
+    return _mesh_of(m)
+
+
+def join_loose(V, F):
+    """A LEGO part is one piece: any bit left floating by a hairline gap gets grown just enough to touch (v3.1)."""
+    import manifold3d as m3
+    m = _solid(V, F)
+    bits = [b for b in m.decompose() if abs(b.volume()) > .05]
+    if len(bits) < 2 or any(b.volume() < 0 for b in bits):
+        return V, F
+    bits.sort(key=lambda b: -b.volume())
+    body, loose = bits[0], bits[1:]
+    for gap in (.1, .2, .35, .5, .7):
+        left = []
+        for b in loose:
+            for d in ((0, 0, 1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (.7, .7, 0), (-.7, .7, 0), (.7, -.7, 0),
+                      (-.7, -.7, 0), (0, 0, -1)):
+                g = b + b.translate([gap * q for q in d])
+                if (g ^ body).volume() > .005 and g.bounding_box()[2] > -1e-3:
+                    body = body + g
+                    break
+            else:
+                left.append(b)
+        loose = left
+    out = m3.Manifold.batch_boolean([body] + loose, m3.OpType.Add)
+    big = [b for b in out.decompose() if b.volume() > .05]
+    out = m3.Manifold.batch_boolean(big, m3.OpType.Add) if len(big) > 1 else big[0]
     return _mesh_of(out)
 
 
@@ -794,9 +863,16 @@ def solid_part(lib, number, stud=0.0, tube=0.0, seal=True):
             pass
     fx = fixed_part(number)
     if r[2] == 0 and not fx and not minifig_piece(number) and not HEADS.match(number.lower()):
+        for step in (stud_pockets, tube_posts, join_loose):
+            try:
+                r = (*step(r[0], r[1]), r[2], r[3])
+            except Exception as e:                                 # say so - never skip it quietly
+                r = (*r[:3], r[3] + f" - WARNING: {step.__name__} failed ({e}), may not fit")
         try:
-            r = (*stud_pockets(r[0], r[1]), 0, r[3])
-        except Exception:                                          # no manifold3d: leave it as it is
+            n = sum(b.volume() > .5 for b in _solid(r[0], r[1]).decompose()) - 1
+            if n > 0:
+                r = (*r[:3], r[3] + f" - CAREFUL: {n} loose bit(s) inside that may break off")
+        except Exception:
             pass
     how = r[3] if not fx else FIXED_NOTES.get(fx, "sealed")
     return r[0], r[1], r[2], how, miss
