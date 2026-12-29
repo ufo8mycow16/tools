@@ -93,3 +93,9 @@ MINIFIG NECKS (v2.9)
 - Necks are 5.05 mm so real LEGO heads grip (they were 4.76 and loose). Printed heads
   get a hole to match. Set "Minifig neck" to 4.76 to make heads for torsos printed
   before v2.9.
+
+SITTING FLUSH (v3.0)
+- Plates, tiles and slopes have more room above the studs they push onto, so they
+  go all the way down on real LEGO as well as on printed pieces.
+- Loose on real LEGO? Raise Tube size: LDraw draws the tubes 6.4 mm, real ones are
+  about 6.5. Print "BrickForge fit test.3mf" to find the number that grips.
