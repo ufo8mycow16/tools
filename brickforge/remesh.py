@@ -12,7 +12,7 @@ def available():
     if _lib is None:
         try:
             import manifold3d, skimage.measure                                  # noqa: F401
-            _lib = ctypes.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)), "native", "libbricknative.bin"))
+            _lib = ctypes.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)), "native", "bricknative.dll" if os.name == "nt" else "libbricknative.bin"))
         except Exception as e:
             _lib, WHY = False, str(e)
     return bool(_lib)

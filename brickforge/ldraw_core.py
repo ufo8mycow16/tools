@@ -737,8 +737,8 @@ SEAL_MAX_FACES = 15000   # bigger parts skip our sealer (too slow) and go to Win
 def make_printable(verts, faces, open_edges, windows=True, exact=True):
     """Try to turn the part into one sealed solid.
     1. our own sealer (exact, great for bricks/plates/tiles)
-    2. Windows' built-in 3D-print repair (what Bambu Studio's "Fix model" uses)
-    3. our own repair (remesh.py), where Windows isn't there to do it
+    2. our own repair (remesh.py) - the same on Linux and Windows
+    3. Windows' built-in 3D-print repair (what Bambu Studio's "Fix model" uses), if ours can't
     Returns (verts, faces, open_edges, how)."""
     if open_edges == 0:
         return verts, faces, 0, "already sealed"
@@ -754,26 +754,26 @@ def make_printable(verts, faces, open_edges, windows=True, exact=True):
         return verts, faces, open_edges, "not sealed"
     why = ""
     try:
+        import remesh
+        if remesh.available():
+            V2, F2 = remesh.repair(verts, faces)
+            return V2, F2, 0, "sealed (rebuilt)"
+        why += "own repair not available: " + remesh.WHY
+    except Exception as e:
+        why += f"own repair failed: {e}"
+    try:
         import winrepair
         if not winrepair.AVAILABLE:
-            why = "Windows repair not available: " + winrepair.why_unavailable()
+            why += "; Windows repair not available: " + winrepair.why_unavailable()
         else:
             r = winrepair.repair(verts, faces)
             if r is not None and len(r[1]):
                 V2, F2 = r
                 _, _, o2 = clean_mesh(V2[F2])
                 return V2, F2, o2, "sealed (Windows repair)" if o2 == 0 else "Windows repair (partly) - Bambu Studio will finish it"
-            why = "Windows repair failed: " + (winrepair.last_error() or "no reason given")
+            why += "; Windows repair failed: " + (winrepair.last_error() or "no reason given")
     except Exception as e:
-        why = f"Windows repair failed: {e}"
-    try:
-        import remesh
-        if remesh.available():
-            V2, F2 = remesh.repair(verts, faces)
-            return V2, F2, 0, "sealed (rebuilt)"
-        why += "; own repair not available: " + remesh.WHY
-    except Exception as e:
-        why += f"; own repair failed: {e}"
+        why += f"; Windows repair failed: {e}"
     return verts, faces, open_edges, "not sealed - Bambu Studio will offer to fix it" + (f" ({why})" if why else "")
 
 
