@@ -470,6 +470,10 @@ def fixed_part(number):
 
 
 UNDERSIDE_CLEARANCE = 0.25   # mm of room above a stud tip when the piece below is pushed home
+FLAT_CLEARANCE = 0.5         # ...where the roof is thick enough (plates, tiles): real studs carry a raised logo and
+                             # printed ceilings droop a little, so 0.25 still held pieces up (v3.0)
+POCKET_TOP = 2.4             # slopes: how high each stud's own space goes
+POCKET_SKIN = 0.5            # ...but always leave this much slope above it
 
 
 def deepen_underside(verts, faces, whole_roof=True):
@@ -480,7 +484,7 @@ def deepen_underside(verts, faces, whole_roof=True):
     v = verts.copy()
     zmin = v[:, 2].min()
     zmax = v[:, 2].max()
-    target = zmin + STUD_HEIGHT + UNDERSIDE_CLEARANCE
+    low, high = zmin + STUD_HEIGHT + UNDERSIDE_CLEARANCE, zmin + STUD_HEIGHT + FLAT_CLEARANCE
     tri = v[faces]
     zs = tri[:, :, 2]
     flat = (zs.max(1) - zs.min(1)) < 1e-4
@@ -494,7 +498,7 @@ def deepen_underside(verts, faces, whole_roof=True):
     vmaxz = np.full(len(v), -np.inf)
     np.maximum.at(vmaxz, faces.ravel(), np.repeat(zs.max(1), 3))
     for zr in np.unique(zf[flat]):
-        if not (zmin + 1.2 < zr < target - 1e-3):
+        if not (zmin + 1.2 < zr < low - 1e-3):
             continue
         group = np.nonzero(flat & (zf == zr))[0]
         pts = np.einsum('kj,fjc->fkc', w, tri[group]).reshape(-1, 3)
@@ -503,6 +507,10 @@ def deepen_underside(verts, faces, whole_roof=True):
         roof = (above.mean(1) >= 0.5) & ((~below).mean(1) >= 0.3)
         if not roof.any():
             continue
+        # go the full way up only if there's a good solid top over all of it (not under a slope)
+        top = pts.reshape(len(group), -1, 3)[roof].reshape(-1, 3)
+        top[:, 2] = high + 0.75
+        target = high if occ.inside(top).mean() > 0.97 and occ.inside(top - [0, 0, 0.4]).mean() > 0.97 else low
         # the top must stay at least 0.8 mm thick over the new roof
         if zmax - target < 0.8 + STUD_HEIGHT * (zmax - zmin > 3.2 + STUD_HEIGHT - 0.3 and False):
             continue
@@ -516,6 +524,43 @@ def deepen_underside(verts, faces, whole_roof=True):
             continue
         v[at, 2] = target
     return v
+
+
+def stud_pockets(V, F):
+    """Room for every stud under a sloping ceiling (v3.0). LDraw's slopes come down to stud height or lower right at
+    the front edge, so the slope sat on the plate's front studs and tipped up. Cuts each stud's space up to
+    POCKET_TOP, but never closer than POCKET_SKIN to the outside. Needs a sealed part sitting on z=0 and manifold3d."""
+    import manifold3d as m3
+    m = _solid(V, F)
+    if m.status() != m3.Error.NoError or m.volume() <= 0:
+        return V, F
+    mn, mx = V.min(0), V.max(0)
+    if mx[2] < 2.9:
+        return V, F
+    cut = []
+    cyl = lambda x, y, r, z0, z1: m3.Manifold.cylinder(z1 - z0, r, r, 48).translate([x, y, z0])
+    for x in np.arange(mn[0] + 4, mx[0] - 3.9, 4):
+        for y in np.arange(mn[1] + 4, mx[1] - 3.9, 4):
+            if (m ^ cyl(x, y, 2.3, .05, 1.2)).volume() > .02:      # not somewhere a stud goes
+                continue
+            if (m ^ cyl(x, y, 2.38, 1.2, 2.1)).volume() < .01:     # already has the room
+                continue
+            probe = cyl(x, y, 2.45, 1.0, 3.6)
+            tool = cyl(x, y, 2.45, 1.5, POCKET_TOP)
+            for bit in (probe - m).decompose():                    # the open air above the slope
+                b = bit.bounding_box()
+                if b[5] > 3.59 and b[2] > 1.05:
+                    tool -= bit.translate([0, 0, -POCKET_SKIN])
+                    tool -= bit.translate([0, 0, -POCKET_SKIN / 2])
+            cut.append(tool)
+    if not cut:
+        return V, F
+    out = m - m3.Manifold.batch_boolean(cut, m3.OpType.Add)
+    bits = out.decompose()
+    if len(bits) > len(m.decompose()):                             # crumbs left between two cuts
+        bits = [b for b in bits if b.volume() > .05]
+        out = m3.Manifold.batch_boolean(bits, m3.OpType.Add) if len(bits) > 1 else bits[0]
+    return _mesh_of(out)
 
 
 def part_to_mesh(lib, number, stud_adjust=0.0, tube_adjust=0.0, fixed=True, whole_roof=True):
@@ -748,6 +793,11 @@ def solid_part(lib, number, stud=0.0, tube=0.0, seal=True):
         except Exception:
             pass
     fx = fixed_part(number)
+    if r[2] == 0 and not fx and not minifig_piece(number) and not HEADS.match(number.lower()):
+        try:
+            r = (*stud_pockets(r[0], r[1]), 0, r[3])
+        except Exception:                                          # no manifold3d: leave it as it is
+            pass
     how = r[3] if not fx else FIXED_NOTES.get(fx, "sealed")
     return r[0], r[1], r[2], how, miss
 
