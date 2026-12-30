@@ -116,13 +116,37 @@ end
 
 function GA:KeyFromID(id) return id and tostring(id) or nil end
 
+-- WoW Forever's client doesn't have GetCoinTextureString, so draw the coins ourselves
+-- (and only use a built-in coin function if this client actually has one).
+local GOLD   = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t"
+local SILVER = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t"
+local COPPER = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t"
+
+local function coinText(c)
+	local g = math.floor(c / 10000)
+	local s = math.floor((c % 10000) / 100)
+	local cp = c % 100
+	local out = {}
+	if g > 0 then out[#out + 1] = g .. GOLD end
+	if s > 0 then out[#out + 1] = s .. SILVER end
+	if cp > 0 or #out == 0 then out[#out + 1] = cp .. COPPER end
+	return table.concat(out, " ")
+end
+
+local builtinCoins = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString)
+	or _G.GetCoinTextureString
+
 function GA:Money(c, short)
 	if not c or c <= 0 then return "|cff888888-|r" end
 	c = math.floor(c + 0.5)
 	if short and c >= 10000 then
 		c = math.floor(c / 100) * 100   -- drop the copper on big numbers
 	end
-	return GetCoinTextureString(c)
+	if builtinCoins then
+		local ok, txt = pcall(builtinCoins, c)
+		if ok and type(txt) == "string" then return txt end
+	end
+	return coinText(c)
 end
 
 function GA:Ago(t)
